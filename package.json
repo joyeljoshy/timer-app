@@ -1,0 +1,10 @@
+{
+  "name": "pulsechime-timer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Repeating interval alarm and spoken clock timer web app",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test tests/timer-core.test.js"
+  }
+}

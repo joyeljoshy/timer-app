@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseChime — Repeating Interval &amp; Talking Clock Timer</title>
+  <meta
+    name="description"
+    content="Simple repeating interval timer that sounds a loud alarm and speaks the current time aloud at the end of every interval until stopped."
+  />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="timer-core.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <main class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1>PulseChime</h1>
+          <p class="subtitle">Repeating interval alarm &amp; spoken clock</p>
+        </div>
+      </div>
+
+      <div class="live-clock-card" aria-label="Current local time">
+        <span class="clock-label">Current Time</span>
+        <strong id="live-clock" class="live-clock">--:--:--</strong>
+      </div>
+    </header>
+
+    <section class="workspace-grid">
+      <!-- Primary Timer Panel -->
+      <article class="card timer-card" id="timer-card">
+        <div class="status-row">
+          <span id="status-badge" class="status-badge status-stopped">Ready</span>
+          <span id="interval-badge" class="interval-badge">Completed: 0</span>
+        </div>
+
+        <div class="ring-wrapper">
+          <svg class="progress-ring" viewBox="0 0 260 260" aria-hidden="true">
+            <circle class="ring-track" cx="130" cy="130" r="112"></circle>
+            <circle
+              id="progress-arc"
+              class="ring-progress"
+              cx="130"
+              cy="130"
+              r="112"
+            ></circle>
+          </svg>
+
+          <div class="ring-center">
+            <span class="ring-caption" id="ring-caption">Selected Interval</span>
+            <div id="countdown-display" class="countdown-display" role="timer" aria-live="off">
+              00:05:00
+            </div>
+            <span class="next-ring-time" id="next-ring-time">Next alarm: --</span>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <button id="start-btn" class="btn btn-primary" type="button">
+            Start Loop
+          </button>
+          <button id="pause-btn" class="btn btn-secondary" type="button" disabled>
+            Pause
+          </button>
+          <button id="stop-btn" class="btn btn-danger" type="button" disabled>
+            Stop
+          </button>
+        </div>
+
+        <div class="duration-section">
+          <div class="section-header">
+            <h2>Interval Duration</h2>
+            <span id="duration-summary" class="muted-text">Every 5 minutes</span>
+          </div>
+
+          <div class="presets-grid" role="group" aria-label="Preset durations">
+            <button type="button" class="preset-btn" data-seconds="10">10s</button>
+            <button type="button" class="preset-btn" data-seconds="60">1m</button>
+            <button type="button" class="preset-btn active" data-seconds="300">5m</button>
+            <button type="button" class="preset-btn" data-seconds="600">10m</button>
+            <button type="button" class="preset-btn" data-seconds="900">15m</button>
+            <button type="button" class="preset-btn" data-seconds="1800">30m</button>
+            <button type="button" class="preset-btn" data-seconds="3600">1h</button>
+          </div>
+
+          <div class="custom-inputs" aria-label="Custom duration">
+            <label class="time-field">
+              <span>Hours</span>
+              <input id="hours-input" type="number" min="0" max="99" value="0" inputmode="numeric" />
+            </label>
+            <span class="time-sep" aria-hidden="true">:</span>
+            <label class="time-field">
+              <span>Minutes</span>
+              <input id="minutes-input" type="number" min="0" max="59" value="5" inputmode="numeric" />
+            </label>
+            <span class="time-sep" aria-hidden="true">:</span>
+            <label class="time-field">
+              <span>Seconds</span>
+              <input id="seconds-input" type="number" min="0" max="59" value="0" inputmode="numeric" />
+            </label>
+          </div>
+        </div>
+      </article>
+
+      <!-- Audio, Voice & History Panel -->
+      <aside class="side-column">
+        <article class="card settings-card">
+          <div class="section-header">
+            <h2>Alarm &amp; Spoken Time</h2>
+            <button id="test-btn" class="btn btn-ghost btn-sm" type="button">
+              Test Loudly
+            </button>
+          </div>
+
+          <div class="setting-row">
+            <label for="alarm-tone-select">Alarm Sound</label>
+            <select id="alarm-tone-select">
+              <option value="chime">Crisp Chime (Loud)</option>
+              <option value="bell">Double Bell</option>
+              <option value="alert">Urgent Alert</option>
+              <option value="none">Voice Only (No Chime)</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <label for="volume-range">
+              Volume <span id="volume-value" class="muted-text">100%</span>
+            </label>
+            <input id="volume-range" type="range" min="10" max="100" step="5" value="100" />
+          </div>
+
+          <div class="setting-row">
+            <label for="voice-select">Announcement Voice</label>
+            <select id="voice-select">
+              <option value="">System Default Voice</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <label for="speech-rate">
+              Speech Speed <span id="rate-value" class="muted-text">1.0x</span>
+            </label>
+            <input id="speech-rate" type="range" min="0.7" max="1.4" step="0.1" value="1.0" />
+          </div>
+
+          <div class="toggle-grid">
+            <label class="toggle-item">
+              <input id="speak-time-toggle" type="checkbox" checked />
+              <span>Speak current time aloud</span>
+            </label>
+
+            <label class="toggle-item">
+              <input id="clock-24h-toggle" type="checkbox" />
+              <span>Use 24-hour clock</span>
+            </label>
+
+            <label class="toggle-item">
+              <input id="notify-toggle" type="checkbox" />
+              <span>Browser notifications</span>
+            </label>
+          </div>
+
+          <p id="speech-status" class="helper-note"></p>
+        </article>
+
+        <article class="card log-card">
+          <div class="section-header">
+            <h2>Interval Log</h2>
+            <button id="clear-log-btn" class="btn btn-ghost btn-sm" type="button">
+              Clear
+            </button>
+          </div>
+
+          <ul id="interval-log" class="interval-log" aria-live="polite">
+            <li class="log-empty">No intervals triggered yet. Press Start Loop to begin.</li>
+          </ul>
+        </article>
+      </aside>
+    </section>
+  </main>
+</body>
+</html>
