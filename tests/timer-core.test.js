@@ -5,6 +5,7 @@ const {
   msToParts,
   formatCountdown,
   formatSpokenTime,
+  formatSpokenReminder,
   advanceIntervalState
 } = require('../timer-core.js');
 
@@ -57,4 +58,19 @@ test('advanceIntervalState rolls over seamlessly for repeating intervals', () =>
     nextTargetEndMs: 25000,
     remainingMs: 3800
   });
+});
+
+test('formatSpokenReminder announces current time and "Time to <title>" cleanly', () => {
+  const sampleDate = new Date(2026, 11, 2, 14, 15, 0);
+
+  const basic = formatSpokenReminder(sampleDate, 'drink water', false);
+  assert.equal(basic.reminderClause, 'Time to drink water');
+  assert.equal(basic.spoken, 'The current time is 2:15 PM. Time to drink water');
+
+  const alreadyPrefixed = formatSpokenReminder(sampleDate, 'time to stretch', true);
+  assert.equal(alreadyPrefixed.reminderClause, 'Time to stretch');
+  assert.equal(alreadyPrefixed.spoken, 'The current time is 14 15. Time to stretch');
+
+  const emptyTitle = formatSpokenReminder(sampleDate, '   ', false);
+  assert.equal(emptyTitle.spoken, 'The current time is 2:15 PM');
 });

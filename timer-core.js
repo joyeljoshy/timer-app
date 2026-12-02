@@ -88,6 +88,29 @@
   }
 
   /**
+   * Build a spoken reminder phrase combining the current time and "Time to <title>".
+   * Avoids duplicating "time to" if the user already included it in the title.
+   */
+  function formatSpokenReminder(date, title, use24Hour) {
+    const timeInfo = formatSpokenTime(date, use24Hour);
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) {
+      return timeInfo;
+    }
+
+    const reminderClause = /^time\s+to\b/i.test(cleanTitle)
+      ? cleanTitle.replace(/^time\s+to\b/i, 'Time to')
+      : 'Time to ' + cleanTitle;
+
+    return {
+      display: timeInfo.display,
+      shortDisplay: timeInfo.shortDisplay,
+      reminderClause,
+      spoken: timeInfo.spoken + '. ' + reminderClause
+    };
+  }
+
+  /**
    * Advance a repeating interval timer based on the current timestamp `now`.
    * Returns { completedIntervals, nextTargetEndMs, remainingMs } so missed ticks
    * (e.g. from background tab throttling) still compute the exact interval count
@@ -119,6 +142,7 @@
     msToParts,
     formatCountdown,
     formatSpokenTime,
+    formatSpokenReminder,
     advanceIntervalState
   };
 });

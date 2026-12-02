@@ -182,6 +182,90 @@
         </article>
       </aside>
     </section>
+
+    <!-- Custom Named Reminder Timers -->
+    <section class="reminders-section" aria-label="Named reminder timers">
+      <article class="card reminders-card">
+        <div class="section-header">
+          <div>
+            <h2>Reminder Timers</h2>
+            <p class="subtitle">
+              Add timers with a custom title to sound the alarm and announce the current time &amp; &ldquo;Time to &hellip;&rdquo; aloud
+            </p>
+          </div>
+          <span id="reminder-count-badge" class="interval-badge">Active: 0</span>
+        </div>
+
+        <form id="reminder-form" class="reminder-form" novalidate>
+          <div class="reminder-title-group">
+            <label for="reminder-title-input">Reminder Title</label>
+            <input
+              id="reminder-title-input"
+              type="text"
+              maxlength="80"
+              placeholder="e.g. Drink water, Stand up, Check oven"
+              autocomplete="off"
+              required
+            />
+            <div class="chip-row" aria-label="Quick reminder titles">
+              <button type="button" class="chip-btn" data-title="Drink water">Drink water</button>
+              <button type="button" class="chip-btn" data-title="Take a break">Take a break</button>
+              <button type="button" class="chip-btn" data-title="Stand and stretch">Stand &amp; stretch</button>
+              <button type="button" class="chip-btn" data-title="Check task">Check task</button>
+            </div>
+          </div>
+
+          <div class="reminder-duration-group">
+            <div class="section-header reminder-dur-header">
+              <span>Duration</span>
+              <div class="mini-presets" role="group" aria-label="Reminder preset durations">
+                <button type="button" class="mini-preset-btn" data-seconds="10">10s</button>
+                <button type="button" class="mini-preset-btn" data-seconds="60">1m</button>
+                <button type="button" class="mini-preset-btn active" data-seconds="300">5m</button>
+                <button type="button" class="mini-preset-btn" data-seconds="900">15m</button>
+                <button type="button" class="mini-preset-btn" data-seconds="1800">30m</button>
+                <button type="button" class="mini-preset-btn" data-seconds="3600">1h</button>
+              </div>
+            </div>
+
+            <div class="custom-inputs reminder-inputs" aria-label="Reminder custom duration">
+              <label class="time-field">
+                <span>Hours</span>
+                <input id="rem-hours-input" type="number" min="0" max="99" value="0" inputmode="numeric" />
+              </label>
+              <span class="time-sep" aria-hidden="true">:</span>
+              <label class="time-field">
+                <span>Minutes</span>
+                <input id="rem-minutes-input" type="number" min="0" max="59" value="5" inputmode="numeric" />
+              </label>
+              <span class="time-sep" aria-hidden="true">:</span>
+              <label class="time-field">
+                <span>Seconds</span>
+                <input id="rem-seconds-input" type="number" min="0" max="59" value="0" inputmode="numeric" />
+              </label>
+            </div>
+          </div>
+
+          <div class="reminder-submit-group">
+            <label class="toggle-item">
+              <input id="reminder-repeat-toggle" type="checkbox" />
+              <span>Repeat automatically</span>
+            </label>
+            <button id="add-reminder-btn" class="btn btn-primary" type="submit">
+              Add &amp; Start
+            </button>
+          </div>
+        </form>
+
+        <p id="reminder-form-error" class="helper-note form-error" role="alert"></p>
+
+        <div id="reminders-list" class="reminders-list" aria-live="polite">
+          <div class="reminder-empty">
+            No reminder timers added yet. Create one above to hear &ldquo;The current time is &hellip; Time to &hellip;&rdquo; when it rings.
+          </div>
+        </div>
+      </article>
+    </section>
   </main>
 </body>
 </html>

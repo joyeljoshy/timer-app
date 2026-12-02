@@ -5,11 +5,13 @@
     durationToMs,
     formatCountdown,
     formatSpokenTime,
+    formatSpokenReminder,
     advanceIntervalState
   } = window.TimerCore;
 
   const RING_RADIUS = 112;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+  const REMINDERS_STORAGE_KEY = 'pulsechime_reminders_v1';
 
   const els = {
     timerCard: document.getElementById('timer-card'),
@@ -40,7 +42,18 @@
     notifyToggle: document.getElementById('notify-toggle'),
     speechStatus: document.getElementById('speech-status'),
     intervalLog: document.getElementById('interval-log'),
-    clearLogBtn: document.getElementById('clear-log-btn')
+    clearLogBtn: document.getElementById('clear-log-btn'),
+    reminderCountBadge: document.getElementById('reminder-count-badge'),
+    reminderForm: document.getElementById('reminder-form'),
+    reminderTitleInput: document.getElementById('reminder-title-input'),
+    remHoursInput: document.getElementById('rem-hours-input'),
+    remMinutesInput: document.getElementById('rem-minutes-input'),
+    remSecondsInput: document.getElementById('rem-seconds-input'),
+    reminderRepeatToggle: document.getElementById('reminder-repeat-toggle'),
+    reminderFormError: document.getElementById('reminder-form-error'),
+    remindersList: document.getElementById('reminders-list'),
+    titleChipButtons: Array.from(document.querySelectorAll('.chip-btn')),
+    miniPresetButtons: Array.from(document.querySelectorAll('.mini-preset-btn'))
   };
 
   els.progressArc.style.strokeDasharray = String(RING_CIRCUMFERENCE);
@@ -57,7 +70,11 @@
     wakeLock: null,
     voices: [],
     alarmFlashTimer: null,
-    speakDelayTimer: null
+    speakDelayTimer: null,
+    reminders: [],
+    reminderTickHandle: null,
+    reminderCardRefs: new Map(),
+    nextReminderId: 1
   };
 
   function getSelectedDurationMs() {
@@ -236,12 +253,10 @@
     els.speechStatus.textContent = voices.length + ' speech voices ready.';
   }
 
-  function speakCurrentTime(nowDate) {
-    if (!els.speakTimeToggle.checked) return;
-    if (!('speechSynthesis' in window)) return;
+  function speakText(text, interrupt) {
+    if (!text || !('speechSynthesis' in window)) return;
 
-    const info = formatSpokenTime(nowDate, els.clock24hToggle.checked);
-    const utterance = new SpeechSynthesisUtterance(info.spoken);
+    const utterance = new SpeechSynthesisUtterance(text);
     utterance.volume = Number(els.volumeRange.value) / 100;
     utterance.rate = Number(els.speechRate.value) || 1.0;
     utterance.pitch = 1.0;
@@ -251,10 +266,25 @@
       utterance.voice = state.voices[Number(selectedIndex)];
     }
 
-    // Cancel any stalled speech queue and resume synthesis before speaking.
-    window.speechSynthesis.cancel();
+    if (interrupt) {
+      window.speechSynthesis.cancel();
+    }
     window.speechSynthesis.resume();
     window.speechSynthesis.speak(utterance);
+  }
+
+  function speakCurrentTime(nowDate, interrupt) {
+    if (!els.speakTimeToggle.checked) return;
+    const info = formatSpokenTime(nowDate, els.clock24hToggle.checked);
+    speakText(info.spoken, interrupt);
+  }
+
+  function speakReminderAnnouncement(nowDate, title, interrupt) {
+    const reminderInfo = formatSpokenReminder(nowDate, title, els.clock24hToggle.checked);
+    const text = els.speakTimeToggle.checked
+      ? reminderInfo.spoken
+      : (reminderInfo.reminderClause || reminderInfo.spoken);
+    speakText(text, interrupt);
   }
 
   function flashAlarmCard() {
@@ -267,20 +297,18 @@
     }, 2600);
   }
 
-  function sendBrowserNotification(spokenText, intervalNumber) {
+  function sendBrowserNotification(title, bodyText) {
     if (!els.notifyToggle.checked) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
     try {
-      new Notification('PulseChime — Interval #' + intervalNumber, {
-        body: spokenText
-      });
+      new Notification(title, { body: bodyText });
     } catch (_) {
       // Ignore notification construction errors in restricted environments.
     }
   }
 
-  function appendLogEntry(intervalNumber, date) {
+  function appendLogEntry(labelText, date) {
     const emptyEl = els.intervalLog.querySelector('.log-empty');
     if (emptyEl) emptyEl.remove();
 
@@ -288,7 +316,7 @@
     const li = document.createElement('li');
 
     const labelSpan = document.createElement('span');
-    labelSpan.textContent = 'Interval #' + intervalNumber;
+    labelSpan.textContent = labelText;
 
     const timeSpan = document.createElement('span');
     timeSpan.className = 'log-time';
@@ -313,22 +341,29 @@
 
     const speakDelay = alarmDurationMs > 0 ? alarmDurationMs + 100 : 0;
     if (speakDelay === 0) {
-      speakCurrentTime(nowDate);
+      speakCurrentTime(nowDate, isTest);
     } else {
       state.speakDelayTimer = setTimeout(function () {
-        speakCurrentTime(nowDate);
+        speakCurrentTime(nowDate, isTest);
       }, speakDelay);
     }
 
     if (!isTest) {
       const info = formatSpokenTime(nowDate, els.clock24hToggle.checked);
-      appendLogEntry(intervalNumber, nowDate);
-      sendBrowserNotification(info.spoken, intervalNumber);
+      appendLogEntry('Interval #' + intervalNumber, nowDate);
+      sendBrowserNotification('PulseChime — Interval #' + intervalNumber, info.spoken);
     }
   }
 
+  function hasAnyRunningTimer() {
+    if (state.status === 'running') return true;
+    return state.reminders.some(function (rem) {
+      return rem.status === 'running';
+    });
+  }
+
   async function requestWakeLock() {
-    if (!('wakeLock' in navigator)) return;
+    if (!('wakeLock' in navigator) || state.wakeLock) return;
     try {
       state.wakeLock = await navigator.wakeLock.request('screen');
     } catch (_) {
@@ -336,7 +371,8 @@
     }
   }
 
-  function releaseWakeLock() {
+  function releaseWakeLockIfIdle() {
+    if (hasAnyRunningTimer()) return;
     if (state.wakeLock) {
       state.wakeLock.release().catch(function () {});
       state.wakeLock = null;
@@ -392,7 +428,7 @@
       clearInterval(state.tickHandle);
       state.tickHandle = null;
     }
-    releaseWakeLock();
+    releaseWakeLockIfIdle();
     updateUI();
   }
 
@@ -409,22 +445,33 @@
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
-    releaseWakeLock();
+    releaseWakeLockIfIdle();
     state.durationMs = getSelectedDurationMs();
     state.remainingMs = state.durationMs;
     updateUI();
   }
 
+  function clampDurationInputs(hEl, mEl, sEl) {
+    const h = Math.max(0, Math.min(99, Math.floor(Number(hEl.value) || 0)));
+    const m = Math.max(0, Math.min(59, Math.floor(Number(mEl.value) || 0)));
+    const s = Math.max(0, Math.min(59, Math.floor(Number(sEl.value) || 0)));
+    hEl.value = String(h);
+    mEl.value = String(m);
+    sEl.value = String(s);
+    return durationToMs(h, m, s);
+  }
+
+  function setInputsFromSeconds(hEl, mEl, sEl, totalSeconds) {
+    const h = Math.floor(totalSeconds / 3600);
+    const m = Math.floor((totalSeconds % 3600) / 60);
+    const s = totalSeconds % 60;
+    hEl.value = String(h);
+    mEl.value = String(m);
+    sEl.value = String(s);
+  }
+
   function applyCustomInputs() {
-    const h = Math.max(0, Math.min(99, Math.floor(Number(els.hoursInput.value) || 0)));
-    const m = Math.max(0, Math.min(59, Math.floor(Number(els.minutesInput.value) || 0)));
-    const s = Math.max(0, Math.min(59, Math.floor(Number(els.secondsInput.value) || 0)));
-
-    els.hoursInput.value = String(h);
-    els.minutesInput.value = String(m);
-    els.secondsInput.value = String(s);
-
-    state.durationMs = durationToMs(h, m, s);
+    state.durationMs = clampDurationInputs(els.hoursInput, els.minutesInput, els.secondsInput);
     state.remainingMs = state.durationMs;
     syncActivePreset(Math.floor(state.durationMs / 1000));
     updateUI();
@@ -432,14 +479,421 @@
 
   function selectPresetSeconds(totalSeconds) {
     if (state.status !== 'stopped') return;
-    const h = Math.floor(totalSeconds / 3600);
-    const m = Math.floor((totalSeconds % 3600) / 60);
-    const s = totalSeconds % 60;
-
-    els.hoursInput.value = String(h);
-    els.minutesInput.value = String(m);
-    els.secondsInput.value = String(s);
+    setInputsFromSeconds(els.hoursInput, els.minutesInput, els.secondsInput, totalSeconds);
     applyCustomInputs();
+  }
+
+  // --- Named Reminder Timers ---
+  function saveReminders() {
+    try {
+      const serializable = state.reminders.map(function (rem) {
+        return {
+          id: rem.id,
+          title: rem.title,
+          durationMs: rem.durationMs,
+          repeat: rem.repeat,
+          triggeredCount: rem.triggeredCount
+        };
+      });
+      localStorage.setItem(REMINDERS_STORAGE_KEY, JSON.stringify(serializable));
+    } catch (_) {
+      // Ignore storage errors when disabled or full.
+    }
+  }
+
+  function loadReminders() {
+    try {
+      const raw = localStorage.getItem(REMINDERS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+
+      let maxId = 0;
+      state.reminders = parsed
+        .filter(function (item) {
+          return item && typeof item.title === 'string' && Number(item.durationMs) > 0;
+        })
+        .map(function (item) {
+          const id = Number(item.id) || ++maxId;
+          maxId = Math.max(maxId, id);
+          const durationMs = Math.max(1000, Math.floor(Number(item.durationMs)));
+          return {
+            id: id,
+            title: item.title.trim() || 'Reminder',
+            durationMs: durationMs,
+            remainingMs: durationMs,
+            targetEndMs: 0,
+            repeat: Boolean(item.repeat),
+            status: 'stopped',
+            triggeredCount: Math.max(0, Math.floor(Number(item.triggeredCount) || 0)),
+            flashTimer: null
+          };
+        });
+      state.nextReminderId = maxId + 1;
+    } catch (_) {
+      state.reminders = [];
+    }
+  }
+
+  function syncActiveMiniPreset(totalSec) {
+    els.miniPresetButtons.forEach(function (btn) {
+      const presetSec = Number(btn.getAttribute('data-seconds'));
+      btn.classList.toggle('active', presetSec === totalSec);
+    });
+  }
+
+  function updateReminderCountBadge() {
+    const runningCount = state.reminders.filter(function (rem) {
+      return rem.status === 'running';
+    }).length;
+    els.reminderCountBadge.textContent =
+      'Active: ' + runningCount + ' / ' + state.reminders.length;
+  }
+
+  function syncReminderTicker() {
+    const anyRunning = state.reminders.some(function (rem) {
+      return rem.status === 'running';
+    });
+
+    if (anyRunning && !state.reminderTickHandle) {
+      state.reminderTickHandle = setInterval(tickReminders, 100);
+      requestWakeLock();
+    } else if (!anyRunning && state.reminderTickHandle) {
+      clearInterval(state.reminderTickHandle);
+      state.reminderTickHandle = null;
+      releaseWakeLockIfIdle();
+    }
+    updateReminderCountBadge();
+  }
+
+  function flashReminderCard(remId) {
+    const refs = state.reminderCardRefs.get(remId);
+    if (!refs) return;
+    refs.card.classList.add('is-alarming');
+    const rem = state.reminders.find(function (r) {
+      return r.id === remId;
+    });
+    if (!rem) return;
+    if (rem.flashTimer) clearTimeout(rem.flashTimer);
+    rem.flashTimer = setTimeout(function () {
+      const currentRefs = state.reminderCardRefs.get(remId);
+      if (currentRefs) currentRefs.card.classList.remove('is-alarming');
+    }, 2800);
+  }
+
+  function triggerReminderAlarm(rem, nowDate, isTest) {
+    flashReminderCard(rem.id);
+    const alarmDurationMs = playAlarmSound(els.alarmToneSelect.value);
+    const delay = alarmDurationMs > 0 ? alarmDurationMs + 100 : 0;
+
+    setTimeout(function () {
+      speakReminderAnnouncement(nowDate, rem.title, isTest);
+    }, delay);
+
+    if (!isTest) {
+      const info = formatSpokenReminder(nowDate, rem.title, els.clock24hToggle.checked);
+      appendLogEntry('Reminder: ' + rem.title, nowDate);
+      sendBrowserNotification('PulseChime — ' + (info.reminderClause || rem.title), info.spoken);
+    }
+  }
+
+  function updateReminderCardTick(rem) {
+    const refs = state.reminderCardRefs.get(rem.id);
+    if (!refs) return;
+
+    const displayMs = rem.status === 'stopped' ? rem.durationMs : rem.remainingMs;
+    refs.countdown.textContent = formatCountdown(displayMs, false);
+
+    const ratio = rem.durationMs > 0
+      ? Math.max(0, Math.min(1, displayMs / rem.durationMs))
+      : 0;
+    refs.progressFill.style.width = (ratio * 100).toFixed(1) + '%';
+
+    refs.statusBadge.className = 'status-badge status-' + rem.status;
+    if (rem.status === 'running') {
+      refs.statusBadge.textContent = 'Running';
+      const targetInfo = formatSpokenTime(new Date(rem.targetEndMs), els.clock24hToggle.checked);
+      refs.meta.textContent = 'Rings at ' + targetInfo.display;
+    } else if (rem.status === 'paused') {
+      refs.statusBadge.textContent = 'Paused';
+      refs.meta.textContent = 'Paused';
+    } else if (rem.status === 'completed') {
+      refs.statusBadge.textContent = 'Done';
+      refs.meta.textContent = 'Rang ' + rem.triggeredCount + 'x';
+    } else {
+      refs.statusBadge.textContent = 'Ready';
+      refs.meta.textContent = rem.triggeredCount > 0 ? 'Rang ' + rem.triggeredCount + 'x' : 'Not started';
+    }
+  }
+
+  function tickReminders() {
+    const now = Date.now();
+    let statusChanged = false;
+
+    state.reminders.forEach(function (rem) {
+      if (rem.status !== 'running') return;
+
+      if (rem.repeat) {
+        const result = advanceIntervalState(rem.targetEndMs, rem.durationMs, now);
+        if (result.completedIntervals > 0) {
+          rem.triggeredCount += result.completedIntervals;
+          rem.targetEndMs = result.nextTargetEndMs;
+          rem.remainingMs = result.remainingMs;
+          triggerReminderAlarm(rem, new Date(now), false);
+          saveReminders();
+        } else {
+          rem.remainingMs = result.remainingMs;
+        }
+      } else if (now >= rem.targetEndMs) {
+        rem.remainingMs = 0;
+        rem.status = 'completed';
+        rem.triggeredCount += 1;
+        statusChanged = true;
+        triggerReminderAlarm(rem, new Date(now), false);
+        saveReminders();
+      } else {
+        rem.remainingMs = rem.targetEndMs - now;
+      }
+
+      updateReminderCardTick(rem);
+    });
+
+    if (statusChanged) {
+      renderRemindersList();
+      syncReminderTicker();
+    }
+  }
+
+  function startReminder(remId) {
+    ensureAudioContext();
+    const rem = state.reminders.find(function (r) {
+      return r.id === remId;
+    });
+    if (!rem) return;
+
+    if (rem.status === 'completed' || rem.status === 'stopped' || rem.remainingMs <= 0) {
+      rem.remainingMs = rem.durationMs;
+    }
+    rem.targetEndMs = Date.now() + rem.remainingMs;
+    rem.status = 'running';
+    renderRemindersList();
+    syncReminderTicker();
+  }
+
+  function pauseReminder(remId) {
+    const rem = state.reminders.find(function (r) {
+      return r.id === remId;
+    });
+    if (!rem || rem.status !== 'running') return;
+    rem.remainingMs = Math.max(0, rem.targetEndMs - Date.now());
+    rem.status = 'paused';
+    renderRemindersList();
+    syncReminderTicker();
+  }
+
+  function resetReminder(remId) {
+    const rem = state.reminders.find(function (r) {
+      return r.id === remId;
+    });
+    if (!rem) return;
+    rem.status = 'stopped';
+    rem.remainingMs = rem.durationMs;
+    renderRemindersList();
+    syncReminderTicker();
+  }
+
+  function deleteReminder(remId) {
+    const idx = state.reminders.findIndex(function (r) {
+      return r.id === remId;
+    });
+    if (idx === -1) return;
+    const rem = state.reminders[idx];
+    if (rem.flashTimer) clearTimeout(rem.flashTimer);
+    state.reminders.splice(idx, 1);
+    saveReminders();
+    renderRemindersList();
+    syncReminderTicker();
+  }
+
+  function renderRemindersList() {
+    els.remindersList.innerHTML = '';
+    state.reminderCardRefs.clear();
+
+    if (state.reminders.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'reminder-empty';
+      empty.textContent =
+        'No reminder timers added yet. Create one above to hear "The current time is ... Time to ..." when it rings.';
+      els.remindersList.appendChild(empty);
+      updateReminderCountBadge();
+      return;
+    }
+
+    state.reminders.forEach(function (rem) {
+      const card = document.createElement('article');
+      card.className = 'reminder-item';
+
+      const head = document.createElement('div');
+      head.className = 'reminder-item-head';
+
+      const titleWrap = document.createElement('div');
+      const titleEl = document.createElement('h3');
+      titleEl.className = 'reminder-item-title';
+      titleEl.textContent = rem.title;
+
+      const phraseEl = document.createElement('p');
+      phraseEl.className = 'reminder-item-phrase';
+      const preview = formatSpokenReminder(new Date(), rem.title, els.clock24hToggle.checked);
+      phraseEl.textContent = '"' + (preview.reminderClause || rem.title) + '"';
+
+      titleWrap.appendChild(titleEl);
+      titleWrap.appendChild(phraseEl);
+
+      const badges = document.createElement('div');
+      badges.className = 'reminder-badges';
+
+      const modeBadge = document.createElement('span');
+      modeBadge.className = 'mode-badge';
+      modeBadge.textContent = rem.repeat ? 'Loop' : 'Once';
+
+      const statusBadge = document.createElement('span');
+      statusBadge.className = 'status-badge';
+
+      badges.appendChild(modeBadge);
+      badges.appendChild(statusBadge);
+      head.appendChild(titleWrap);
+      head.appendChild(badges);
+
+      const clockRow = document.createElement('div');
+      clockRow.className = 'reminder-clock-row';
+
+      const countdown = document.createElement('div');
+      countdown.className = 'reminder-countdown';
+
+      const meta = document.createElement('div');
+      meta.className = 'reminder-meta';
+
+      clockRow.appendChild(countdown);
+      clockRow.appendChild(meta);
+
+      const track = document.createElement('div');
+      track.className = 'reminder-progress-track';
+      const fill = document.createElement('div');
+      fill.className = 'reminder-progress-fill';
+      track.appendChild(fill);
+
+      const actions = document.createElement('div');
+      actions.className = 'reminder-actions';
+
+      const primaryBtn = document.createElement('button');
+      primaryBtn.type = 'button';
+      if (rem.status === 'running') {
+        primaryBtn.className = 'btn btn-secondary btn-sm';
+        primaryBtn.textContent = 'Pause';
+        primaryBtn.addEventListener('click', function () {
+          pauseReminder(rem.id);
+        });
+      } else {
+        primaryBtn.className = 'btn btn-primary btn-sm';
+        primaryBtn.textContent =
+          rem.status === 'paused' ? 'Resume' : (rem.status === 'completed' ? 'Restart' : 'Start');
+        primaryBtn.addEventListener('click', function () {
+          startReminder(rem.id);
+        });
+      }
+
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'btn btn-ghost btn-sm';
+      resetBtn.textContent = 'Reset';
+      resetBtn.disabled = rem.status === 'stopped';
+      resetBtn.addEventListener('click', function () {
+        resetReminder(rem.id);
+      });
+
+      const testBtn = document.createElement('button');
+      testBtn.type = 'button';
+      testBtn.className = 'btn btn-ghost btn-sm';
+      testBtn.textContent = 'Test';
+      testBtn.addEventListener('click', function () {
+        ensureAudioContext();
+        triggerReminderAlarm(rem, new Date(), true);
+      });
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'btn btn-danger btn-sm';
+      deleteBtn.textContent = 'Delete';
+      deleteBtn.addEventListener('click', function () {
+        deleteReminder(rem.id);
+      });
+
+      actions.appendChild(primaryBtn);
+      actions.appendChild(resetBtn);
+      actions.appendChild(testBtn);
+      actions.appendChild(deleteBtn);
+
+      card.appendChild(head);
+      card.appendChild(clockRow);
+      card.appendChild(track);
+      card.appendChild(actions);
+
+      els.remindersList.appendChild(card);
+      state.reminderCardRefs.set(rem.id, {
+        card: card,
+        statusBadge: statusBadge,
+        countdown: countdown,
+        meta: meta,
+        progressFill: fill
+      });
+
+      updateReminderCardTick(rem);
+    });
+
+    updateReminderCountBadge();
+  }
+
+  function handleReminderSubmit(event) {
+    event.preventDefault();
+    els.reminderFormError.textContent = '';
+
+    const title = els.reminderTitleInput.value.trim();
+    const durationMs = clampDurationInputs(
+      els.remHoursInput,
+      els.remMinutesInput,
+      els.remSecondsInput
+    );
+
+    if (!title) {
+      els.reminderFormError.textContent = 'Please enter a reminder title (for example: Drink water).';
+      els.reminderTitleInput.focus();
+      return;
+    }
+
+    if (durationMs <= 0) {
+      els.reminderFormError.textContent = 'Please set a duration greater than 0 seconds.';
+      return;
+    }
+
+    ensureAudioContext();
+    const now = Date.now();
+    const reminder = {
+      id: state.nextReminderId++,
+      title: title,
+      durationMs: durationMs,
+      remainingMs: durationMs,
+      targetEndMs: now + durationMs,
+      repeat: els.reminderRepeatToggle.checked,
+      status: 'running',
+      triggeredCount: 0,
+      flashTimer: null
+    };
+
+    state.reminders.unshift(reminder);
+    els.reminderTitleInput.value = '';
+    saveReminders();
+    renderRemindersList();
+    syncReminderTicker();
   }
 
   // Event bindings
@@ -464,6 +918,31 @@
     });
   });
 
+  els.titleChipButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      els.reminderTitleInput.value = btn.getAttribute('data-title') || '';
+      els.reminderFormError.textContent = '';
+      els.reminderTitleInput.focus();
+    });
+  });
+
+  els.miniPresetButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const sec = Number(btn.getAttribute('data-seconds'));
+      setInputsFromSeconds(els.remHoursInput, els.remMinutesInput, els.remSecondsInput, sec);
+      syncActiveMiniPreset(sec);
+    });
+  });
+
+  [els.remHoursInput, els.remMinutesInput, els.remSecondsInput].forEach(function (input) {
+    input.addEventListener('change', function () {
+      const ms = clampDurationInputs(els.remHoursInput, els.remMinutesInput, els.remSecondsInput);
+      syncActiveMiniPreset(Math.floor(ms / 1000));
+    });
+  });
+
+  els.reminderForm.addEventListener('submit', handleReminderSubmit);
+
   els.testBtn.addEventListener('click', function () {
     ensureAudioContext();
     triggerAlarmAndVoice(state.completedIntervals, new Date(), true);
@@ -480,6 +959,7 @@
   els.clock24hToggle.addEventListener('change', function () {
     updateLiveClock();
     updateUI();
+    state.reminders.forEach(updateReminderCardTick);
   });
 
   els.notifyToggle.addEventListener('change', function () {
@@ -507,9 +987,16 @@
   });
 
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && state.status === 'running') {
-      tick();
-      requestWakeLock();
+    if (document.visibilityState === 'visible') {
+      if (state.status === 'running') {
+        tick();
+      }
+      if (state.reminders.some(function (r) { return r.status === 'running'; })) {
+        tickReminders();
+      }
+      if (hasAnyRunningTimer()) {
+        requestWakeLock();
+      }
     }
   });
 
@@ -523,4 +1010,7 @@
   updateLiveClock();
   setInterval(updateLiveClock, 500);
   applyCustomInputs();
+  loadReminders();
+  renderRemindersList();
+  syncReminderTicker();
 })();
