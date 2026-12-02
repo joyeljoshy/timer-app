@@ -12,6 +12,7 @@
   const RING_RADIUS = 112;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
   const REMINDERS_STORAGE_KEY = 'pulsechime_reminders_v1';
+  const TITLE_SPEECH_DELAY_MS = 1000;
 
   const els = {
     timerCard: document.getElementById('timer-card'),
@@ -71,6 +72,8 @@
     voices: [],
     alarmFlashTimer: null,
     speakDelayTimer: null,
+    pendingSpeechTimers: new Set(),
+    speechSessionId: 0,
     reminders: [],
     reminderTickHandle: null,
     reminderCardRefs: new Map(),
@@ -253,12 +256,29 @@
     els.speechStatus.textContent = voices.length + ' speech voices ready.';
   }
 
-  function speakText(text, interrupt) {
-    if (!text || !('speechSynthesis' in window)) return;
+  function clearPendingSpeechTimers() {
+    state.speechSessionId += 1;
+    state.pendingSpeechTimers.forEach(function (timerId) {
+      clearTimeout(timerId);
+    });
+    state.pendingSpeechTimers.clear();
+  }
+
+  function speakText(text, interrupt, onComplete) {
+    if (!text || !('speechSynthesis' in window)) {
+      if (typeof onComplete === 'function') onComplete();
+      return null;
+    }
+
+    if (interrupt) {
+      clearPendingSpeechTimers();
+      window.speechSynthesis.cancel();
+    }
 
     const utterance = new SpeechSynthesisUtterance(text);
+    const rate = Number(els.speechRate.value) || 1.0;
     utterance.volume = Number(els.volumeRange.value) / 100;
-    utterance.rate = Number(els.speechRate.value) || 1.0;
+    utterance.rate = rate;
     utterance.pitch = 1.0;
 
     const selectedIndex = els.voiceSelect.value;
@@ -266,11 +286,27 @@
       utterance.voice = state.voices[Number(selectedIndex)];
     }
 
-    if (interrupt) {
-      window.speechSynthesis.cancel();
+    if (typeof onComplete === 'function') {
+      let completed = false;
+      let fallbackTimer = null;
+      const finish = function () {
+        if (completed) return;
+        completed = true;
+        clearTimeout(fallbackTimer);
+        state.pendingSpeechTimers.delete(fallbackTimer);
+        onComplete();
+      };
+      const fallbackMs = Math.ceil(6500 / rate);
+      fallbackTimer = setTimeout(finish, fallbackMs);
+      state.pendingSpeechTimers.add(fallbackTimer);
+
+      utterance.onend = finish;
+      utterance.onerror = finish;
     }
+
     window.speechSynthesis.resume();
     window.speechSynthesis.speak(utterance);
+    return utterance;
   }
 
   function speakCurrentTime(nowDate, interrupt) {
@@ -280,11 +316,24 @@
   }
 
   function speakReminderAnnouncement(nowDate, title, interrupt) {
+    const timeInfo = formatSpokenTime(nowDate, els.clock24hToggle.checked);
     const reminderInfo = formatSpokenReminder(nowDate, title, els.clock24hToggle.checked);
-    const text = els.speakTimeToggle.checked
-      ? reminderInfo.spoken
-      : (reminderInfo.reminderClause || reminderInfo.spoken);
-    speakText(text, interrupt);
+
+    if (!els.speakTimeToggle.checked || !reminderInfo.reminderClause) {
+      speakText(reminderInfo.reminderClause || timeInfo.spoken, interrupt);
+      return;
+    }
+
+    const sessionId = interrupt ? state.speechSessionId + 1 : state.speechSessionId;
+    speakText(timeInfo.spoken, interrupt, function () {
+      if (state.speechSessionId !== sessionId) return;
+      const delayTimer = setTimeout(function () {
+        state.pendingSpeechTimers.delete(delayTimer);
+        if (state.speechSessionId !== sessionId) return;
+        speakText(reminderInfo.reminderClause, false);
+      }, TITLE_SPEECH_DELAY_MS);
+      state.pendingSpeechTimers.add(delayTimer);
+    });
   }
 
   function flashAlarmCard() {
@@ -442,6 +491,7 @@
       clearTimeout(state.speakDelayTimer);
       state.speakDelayTimer = null;
     }
+    clearPendingSpeechTimers();
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
