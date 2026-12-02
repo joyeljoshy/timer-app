@@ -23,6 +23,19 @@
     },
     tabIntervalPill: document.getElementById('tab-interval-pill'),
     tabRemindersPill: document.getElementById('tab-reminders-pill'),
+    openSettingsBtn: document.getElementById('open-settings-btn'),
+    openLogBtn: document.getElementById('open-log-btn'),
+    logCountPill: document.getElementById('log-count-pill'),
+    audioSummaryBtn: document.getElementById('audio-summary-btn'),
+    audioSummaryText: document.getElementById('audio-summary-text'),
+    drawerBackdrop: document.getElementById('drawer-backdrop'),
+    utilityDrawer: document.getElementById('utility-drawer'),
+    closeDrawerBtn: document.getElementById('close-drawer-btn'),
+    drawerTabs: Array.from(document.querySelectorAll('.drawer-tab')),
+    drawerViews: {
+      settings: document.getElementById('drawer-view-settings'),
+      log: document.getElementById('drawer-view-log')
+    },
     timerCard: document.getElementById('timer-card'),
     liveClock: document.getElementById('live-clock'),
     statusBadge: document.getElementById('status-badge'),
@@ -85,7 +98,11 @@
     reminders: [],
     reminderTickHandle: null,
     reminderCardRefs: new Map(),
-    nextReminderId: 1
+    nextReminderId: 1,
+    logCount: 0,
+    drawerOpen: false,
+    drawerView: 'settings',
+    lastDrawerTrigger: null
   };
 
   function getSelectedDurationMs() {
@@ -376,6 +393,71 @@
     }
   }
 
+  function updateLogCountPill() {
+    els.logCountPill.textContent = String(state.logCount);
+  }
+
+  function updateAudioSummary() {
+    const toneLabels = {
+      chime: 'Crisp Chime',
+      bell: 'Double Bell',
+      alert: 'Urgent Alert',
+      none: 'Voice Only'
+    };
+    const toneLabel = toneLabels[els.alarmToneSelect.value] || 'Crisp Chime';
+    const vol = els.volumeRange.value + '%';
+    const voiceState = els.speakTimeToggle.checked ? 'Voice On' : 'Voice Off';
+    els.audioSummaryText.textContent = toneLabel + ' · ' + vol + ' · ' + voiceState;
+  }
+
+  function setDrawerView(viewName) {
+    const targetView = viewName === 'log' ? 'log' : 'settings';
+    state.drawerView = targetView;
+
+    els.drawerTabs.forEach(function (tabBtn) {
+      const isSelected = tabBtn.getAttribute('data-drawer-view') === targetView;
+      tabBtn.classList.toggle('active', isSelected);
+      tabBtn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+    });
+
+    Object.keys(els.drawerViews).forEach(function (key) {
+      const panel = els.drawerViews[key];
+      if (!panel) return;
+      panel.hidden = key !== targetView;
+    });
+
+    els.openSettingsBtn.setAttribute(
+      'aria-expanded',
+      state.drawerOpen && targetView === 'settings' ? 'true' : 'false'
+    );
+    els.openLogBtn.setAttribute(
+      'aria-expanded',
+      state.drawerOpen && targetView === 'log' ? 'true' : 'false'
+    );
+  }
+
+  function openDrawer(viewName, triggerEl) {
+    state.lastDrawerTrigger = triggerEl || null;
+    state.drawerOpen = true;
+    els.drawerBackdrop.hidden = false;
+    els.utilityDrawer.hidden = false;
+    setDrawerView(viewName);
+    els.closeDrawerBtn.focus();
+  }
+
+  function closeDrawer() {
+    if (!state.drawerOpen) return;
+    state.drawerOpen = false;
+    els.drawerBackdrop.hidden = true;
+    els.utilityDrawer.hidden = true;
+    els.openSettingsBtn.setAttribute('aria-expanded', 'false');
+    els.openLogBtn.setAttribute('aria-expanded', 'false');
+    if (state.lastDrawerTrigger && typeof state.lastDrawerTrigger.focus === 'function') {
+      state.lastDrawerTrigger.focus();
+    }
+    state.lastDrawerTrigger = null;
+  }
+
   function appendLogEntry(labelText, date) {
     const emptyEl = els.intervalLog.querySelector('.log-empty');
     if (emptyEl) emptyEl.remove();
@@ -397,6 +479,9 @@
     while (els.intervalLog.children.length > 50) {
       els.intervalLog.removeChild(els.intervalLog.lastChild);
     }
+
+    state.logCount += 1;
+    updateLogCountPill();
   }
 
   function triggerAlarmAndVoice(intervalNumber, nowDate, isTest) {
@@ -1071,14 +1156,54 @@
 
   els.reminderForm.addEventListener('submit', handleReminderSubmit);
 
+  els.openSettingsBtn.addEventListener('click', function () {
+    if (state.drawerOpen && state.drawerView === 'settings') {
+      closeDrawer();
+    } else {
+      openDrawer('settings', els.openSettingsBtn);
+    }
+  });
+
+  els.openLogBtn.addEventListener('click', function () {
+    if (state.drawerOpen && state.drawerView === 'log') {
+      closeDrawer();
+    } else {
+      openDrawer('log', els.openLogBtn);
+    }
+  });
+
+  els.audioSummaryBtn.addEventListener('click', function () {
+    openDrawer('settings', els.audioSummaryBtn);
+  });
+
+  els.closeDrawerBtn.addEventListener('click', closeDrawer);
+  els.drawerBackdrop.addEventListener('click', closeDrawer);
+
+  els.drawerTabs.forEach(function (tabBtn) {
+    tabBtn.addEventListener('click', function () {
+      setDrawerView(tabBtn.getAttribute('data-drawer-view'));
+    });
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && state.drawerOpen) {
+      closeDrawer();
+    }
+  });
+
   els.testBtn.addEventListener('click', function () {
     ensureAudioContext();
     triggerAlarmAndVoice(state.completedIntervals, new Date(), true);
   });
 
+  els.alarmToneSelect.addEventListener('change', updateAudioSummary);
+
   els.volumeRange.addEventListener('input', function () {
     els.volumeValue.textContent = els.volumeRange.value + '%';
+    updateAudioSummary();
   });
+
+  els.speakTimeToggle.addEventListener('change', updateAudioSummary);
 
   els.speechRate.addEventListener('input', function () {
     els.rateValue.textContent = Number(els.speechRate.value).toFixed(1) + 'x';
@@ -1112,6 +1237,8 @@
   els.clearLogBtn.addEventListener('click', function () {
     els.intervalLog.innerHTML =
       '<li class="log-empty">No alarms triggered yet. Start either timer to log events here.</li>';
+    state.logCount = 0;
+    updateLogCountPill();
   });
 
   document.addEventListener('visibilitychange', function () {
@@ -1142,4 +1269,6 @@
   renderRemindersList();
   syncReminderTicker();
   loadSavedTab();
+  updateAudioSummary();
+  updateLogCountPill();
 })();

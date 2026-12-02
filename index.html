@@ -25,9 +25,35 @@
         </div>
       </div>
 
-      <div class="live-clock-card" aria-label="Current local time">
-        <span class="clock-label">Current Time</span>
-        <strong id="live-clock" class="live-clock">--:--:--</strong>
+      <div class="top-bar-actions">
+        <div class="utility-triggers" role="group" aria-label="Sound settings and activity log">
+          <button id="open-settings-btn" class="utility-btn" type="button" aria-haspopup="dialog" aria-controls="utility-drawer">
+            <svg class="utility-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <span>Sound &amp; Voice</span>
+          </button>
+
+          <button id="open-log-btn" class="utility-btn" type="button" aria-haspopup="dialog" aria-controls="utility-drawer">
+            <svg class="utility-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="8" y1="6" x2="21" y2="6" />
+              <line x1="8" y1="12" x2="21" y2="12" />
+              <line x1="8" y1="18" x2="21" y2="18" />
+              <circle cx="4" cy="6" r="1" fill="currentColor" />
+              <circle cx="4" cy="12" r="1" fill="currentColor" />
+              <circle cx="4" cy="18" r="1" fill="currentColor" />
+            </svg>
+            <span>Log</span>
+            <span id="log-count-pill" class="utility-count">0</span>
+          </button>
+        </div>
+
+        <div class="live-clock-card" aria-label="Current local time">
+          <span class="clock-label">Current Time</span>
+          <strong id="live-clock" class="live-clock">--:--:--</strong>
+        </div>
       </div>
     </header>
 
@@ -79,7 +105,7 @@
       </button>
     </section>
 
-    <section class="workspace-grid">
+    <section class="workspace-single">
       <div class="primary-column">
         <!-- Tab 1: Repeating Interval Timer -->
         <div id="panel-interval" class="tab-panel" role="tabpanel" aria-labelledby="tab-interval">
@@ -244,10 +270,59 @@
           </article>
         </div>
       </div>
+    </section>
 
-      <!-- Audio, Voice & History Panel -->
-      <aside class="side-column">
-        <article class="card settings-card">
+    <div class="quick-status-bar">
+      <button id="audio-summary-btn" class="audio-summary-pill" type="button">
+        <span id="audio-summary-text">Crisp Chime · 100% · Voice On</span>
+        <span class="audio-summary-action">Configure</span>
+      </button>
+    </div>
+  </main>
+
+  <!-- On-Demand Setup & Activity Log Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+  <aside
+    id="utility-drawer"
+    class="utility-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Sound settings and activity log"
+    hidden
+  >
+    <div class="drawer-header">
+      <div class="drawer-tabs" role="tablist" aria-label="Drawer sections">
+        <button
+          id="drawer-tab-settings"
+          class="drawer-tab active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          data-drawer-view="settings"
+        >
+          Sound &amp; Voice
+        </button>
+        <button
+          id="drawer-tab-log"
+          class="drawer-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-drawer-view="log"
+        >
+          Activity Log
+        </button>
+      </div>
+
+      <button id="close-drawer-btn" class="btn btn-ghost btn-sm drawer-close-btn" type="button" aria-label="Close panel">
+        ✕
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <section id="drawer-view-settings" class="drawer-view" role="tabpanel" aria-labelledby="drawer-tab-settings">
+        <article class="card settings-card drawer-card">
           <div class="section-header">
             <h2>Alarm &amp; Spoken Time</h2>
             <button id="test-btn" class="btn btn-ghost btn-sm" type="button">
@@ -307,8 +382,10 @@
 
           <p id="speech-status" class="helper-note"></p>
         </article>
+      </section>
 
-        <article class="card log-card">
+      <section id="drawer-view-log" class="drawer-view" role="tabpanel" aria-labelledby="drawer-tab-log" hidden>
+        <article class="card log-card drawer-card">
           <div class="section-header">
             <h2>Activity Log</h2>
             <button id="clear-log-btn" class="btn btn-ghost btn-sm" type="button">
@@ -316,12 +393,12 @@
             </button>
           </div>
 
-          <ul id="interval-log" class="interval-log" aria-live="polite">
+          <ul id="interval-log" class="interval-log drawer-log" aria-live="polite">
             <li class="log-empty">No alarms triggered yet. Start either timer to log events here.</li>
           </ul>
         </article>
-      </aside>
-    </section>
-  </main>
+      </section>
+    </div>
+  </aside>
 </body>
 </html>
