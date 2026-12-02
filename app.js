@@ -6,12 +6,16 @@
     formatCountdown,
     formatSpokenTime,
     formatSpokenReminder,
-    advanceIntervalState
+    advanceIntervalState,
+    reconcileTimerSnapshot
   } = window.TimerCore;
 
   const RING_RADIUS = 112;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+  const INTERVAL_STATE_STORAGE_KEY = 'pulsechime_interval_state_v1';
   const REMINDERS_STORAGE_KEY = 'pulsechime_reminders_v1';
+  const ACTIVITY_LOG_STORAGE_KEY = 'pulsechime_activity_log_v1';
+  const SETTINGS_STORAGE_KEY = 'pulsechime_settings_v1';
   const ACTIVE_TAB_STORAGE_KEY = 'pulsechime_active_tab_v1';
   const TITLE_SPEECH_DELAY_MS = 1000;
 
@@ -99,7 +103,9 @@
     reminderTickHandle: null,
     reminderCardRefs: new Map(),
     nextReminderId: 1,
+    logEntries: [],
     logCount: 0,
+    savedVoiceKey: '',
     drawerOpen: false,
     drawerView: 'settings',
     lastDrawerTrigger: null
@@ -279,15 +285,21 @@
     const previous = els.voiceSelect.value;
     els.voiceSelect.innerHTML = '<option value="">System Default Voice</option>';
 
+    let savedMatchIndex = '';
     voices.forEach(function (voice, index) {
       const opt = document.createElement('option');
       opt.value = String(index);
       opt.textContent = voice.name + ' (' + voice.lang + ')';
       els.voiceSelect.appendChild(opt);
+      if (state.savedVoiceKey && voice.name + '|' + voice.lang === state.savedVoiceKey) {
+        savedMatchIndex = String(index);
+      }
     });
 
     if (previous) {
       els.voiceSelect.value = previous;
+    } else if (savedMatchIndex) {
+      els.voiceSelect.value = savedMatchIndex;
     }
     els.speechStatus.textContent = voices.length + ' speech voices ready.';
   }
@@ -458,30 +470,141 @@
     state.lastDrawerTrigger = null;
   }
 
-  function appendLogEntry(labelText, date) {
-    const emptyEl = els.intervalLog.querySelector('.log-empty');
-    if (emptyEl) emptyEl.remove();
+  function saveSettings() {
+    try {
+      const selectedIdx = els.voiceSelect.value;
+      const selectedVoice = selectedIdx !== '' ? state.voices[Number(selectedIdx)] : null;
+      const voiceKey = selectedVoice ? selectedVoice.name + '|' + selectedVoice.lang : '';
+      if (voiceKey || selectedIdx === '') {
+        state.savedVoiceKey = voiceKey;
+      }
 
-    const info = formatSpokenTime(date, els.clock24hToggle.checked);
-    const li = document.createElement('li');
+      localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify({
+          alarmTone: els.alarmToneSelect.value,
+          volume: Number(els.volumeRange.value),
+          speechRate: Number(els.speechRate.value),
+          speakTime: els.speakTimeToggle.checked,
+          clock24h: els.clock24hToggle.checked,
+          notify: els.notifyToggle.checked,
+          voiceKey: state.savedVoiceKey
+        })
+      );
+    } catch (_) {
+      // Ignore storage errors when disabled or full.
+    }
+  }
 
-    const labelSpan = document.createElement('span');
-    labelSpan.textContent = labelText;
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return;
 
-    const timeSpan = document.createElement('span');
-    timeSpan.className = 'log-time';
-    timeSpan.textContent = info.display;
+      if (typeof saved.alarmTone === 'string') {
+        els.alarmToneSelect.value = saved.alarmTone;
+      }
+      if (Number.isFinite(Number(saved.volume))) {
+        const vol = Math.max(10, Math.min(100, Number(saved.volume)));
+        els.volumeRange.value = String(vol);
+        els.volumeValue.textContent = vol + '%';
+      }
+      if (Number.isFinite(Number(saved.speechRate))) {
+        const rate = Math.max(0.7, Math.min(1.4, Number(saved.speechRate)));
+        els.speechRate.value = String(rate);
+        els.rateValue.textContent = rate.toFixed(1) + 'x';
+      }
+      if (typeof saved.speakTime === 'boolean') {
+        els.speakTimeToggle.checked = saved.speakTime;
+      }
+      if (typeof saved.clock24h === 'boolean') {
+        els.clock24hToggle.checked = saved.clock24h;
+      }
+      if (saved.notify && 'Notification' in window && Notification.permission === 'granted') {
+        els.notifyToggle.checked = true;
+      }
+      if (typeof saved.voiceKey === 'string') {
+        state.savedVoiceKey = saved.voiceKey;
+      }
+    } catch (_) {
+      // Ignore malformed stored settings.
+    }
+  }
 
-    li.appendChild(labelSpan);
-    li.appendChild(timeSpan);
-    els.intervalLog.prepend(li);
+  function saveActivityLog() {
+    try {
+      localStorage.setItem(ACTIVITY_LOG_STORAGE_KEY, JSON.stringify(state.logEntries));
+    } catch (_) {
+      // Ignore storage errors.
+    }
+  }
 
-    while (els.intervalLog.children.length > 50) {
-      els.intervalLog.removeChild(els.intervalLog.lastChild);
+  function renderActivityLog() {
+    els.intervalLog.innerHTML = '';
+    if (state.logEntries.length === 0) {
+      const emptyLi = document.createElement('li');
+      emptyLi.className = 'log-empty';
+      emptyLi.textContent = 'No alarms triggered yet. Start either timer to log events here.';
+      els.intervalLog.appendChild(emptyLi);
+      state.logCount = 0;
+      updateLogCountPill();
+      return;
     }
 
-    state.logCount += 1;
+    state.logEntries.forEach(function (entry) {
+      const info = formatSpokenTime(new Date(entry.timestamp), els.clock24hToggle.checked);
+      const li = document.createElement('li');
+
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = entry.label;
+
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'log-time';
+      timeSpan.textContent = info.display;
+
+      li.appendChild(labelSpan);
+      li.appendChild(timeSpan);
+      els.intervalLog.appendChild(li);
+    });
+
+    state.logCount = state.logEntries.length;
     updateLogCountPill();
+  }
+
+  function loadActivityLog() {
+    try {
+      const raw = localStorage.getItem(ACTIVITY_LOG_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+
+      state.logEntries = parsed
+        .filter(function (item) {
+          return item && typeof item.label === 'string' && Number.isFinite(Number(item.timestamp));
+        })
+        .slice(0, 50)
+        .map(function (item) {
+          return {
+            label: item.label,
+            timestamp: Number(item.timestamp)
+          };
+        });
+      renderActivityLog();
+    } catch (_) {
+      state.logEntries = [];
+    }
+  }
+
+  function appendLogEntry(labelText, date) {
+    const timestamp = date instanceof Date ? date.getTime() : Number(date) || Date.now();
+    state.logEntries.unshift({ label: labelText, timestamp: timestamp });
+    if (state.logEntries.length > 50) {
+      state.logEntries.length = 50;
+    }
+    saveActivityLog();
+    renderActivityLog();
   }
 
   function triggerAlarmAndVoice(intervalNumber, nowDate, isTest) {
@@ -532,6 +655,83 @@
     }
   }
 
+  function saveIntervalState() {
+    try {
+      localStorage.setItem(
+        INTERVAL_STATE_STORAGE_KEY,
+        JSON.stringify({
+          status: state.status,
+          durationMs: state.durationMs,
+          remainingMs: state.remainingMs,
+          targetEndMs: state.targetEndMs,
+          completedIntervals: state.completedIntervals
+        })
+      );
+    } catch (_) {
+      // Ignore storage errors when disabled or full.
+    }
+  }
+
+  function loadIntervalState() {
+    try {
+      const raw = localStorage.getItem(INTERVAL_STATE_STORAGE_KEY);
+      if (!raw) {
+        applyCustomInputs();
+        return;
+      }
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') {
+        applyCustomInputs();
+        return;
+      }
+
+      const reconciled = reconcileTimerSnapshot(
+        {
+          status: saved.status,
+          durationMs: saved.durationMs,
+          remainingMs: saved.remainingMs,
+          targetEndMs: saved.targetEndMs,
+          repeat: true,
+          completedCount: saved.completedIntervals
+        },
+        Date.now()
+      );
+
+      if (reconciled.durationMs <= 0) {
+        applyCustomInputs();
+        return;
+      }
+
+      setInputsFromSeconds(
+        els.hoursInput,
+        els.minutesInput,
+        els.secondsInput,
+        Math.floor(reconciled.durationMs / 1000)
+      );
+      syncActivePreset(Math.floor(reconciled.durationMs / 1000));
+
+      state.durationMs = reconciled.durationMs;
+      state.remainingMs = reconciled.remainingMs;
+      state.targetEndMs = reconciled.targetEndMs;
+      state.completedIntervals = reconciled.completedCount;
+      state.status = reconciled.status;
+
+      if (reconciled.newlyCompleted > 0) {
+        appendLogEntry('Interval #' + state.completedIntervals + ' (resumed)', new Date());
+        saveIntervalState();
+      }
+
+      if (state.status === 'running') {
+        if (state.tickHandle) clearInterval(state.tickHandle);
+        state.tickHandle = setInterval(tick, 100);
+        requestWakeLock();
+      }
+      updateUI();
+    } catch (_) {
+      applyCustomInputs();
+    }
+  }
+
   function tick() {
     if (state.status !== 'running') return;
     const now = Date.now();
@@ -541,6 +741,7 @@
       state.completedIntervals += result.completedIntervals;
       state.targetEndMs = result.nextTargetEndMs;
       state.remainingMs = result.remainingMs;
+      saveIntervalState();
       triggerAlarmAndVoice(state.completedIntervals, new Date(now), false);
     } else {
       state.remainingMs = result.remainingMs;
@@ -566,6 +767,7 @@
 
     state.targetEndMs = Date.now() + state.remainingMs;
     state.status = 'running';
+    saveIntervalState();
 
     if (state.tickHandle) clearInterval(state.tickHandle);
     state.tickHandle = setInterval(tick, 100);
@@ -577,6 +779,7 @@
     if (state.status !== 'running') return;
     state.remainingMs = Math.max(0, state.targetEndMs - Date.now());
     state.status = 'paused';
+    saveIntervalState();
     if (state.tickHandle) {
       clearInterval(state.tickHandle);
       state.tickHandle = null;
@@ -602,6 +805,9 @@
     releaseWakeLockIfIdle();
     state.durationMs = getSelectedDurationMs();
     state.remainingMs = state.durationMs;
+    state.targetEndMs = 0;
+    state.completedIntervals = 0;
+    saveIntervalState();
     updateUI();
   }
 
@@ -628,6 +834,7 @@
     state.durationMs = clampDurationInputs(els.hoursInput, els.minutesInput, els.secondsInput);
     state.remainingMs = state.durationMs;
     syncActivePreset(Math.floor(state.durationMs / 1000));
+    saveIntervalState();
     updateUI();
   }
 
@@ -645,7 +852,10 @@
           id: rem.id,
           title: rem.title,
           durationMs: rem.durationMs,
+          remainingMs: rem.remainingMs,
+          targetEndMs: rem.targetEndMs,
           repeat: rem.repeat,
+          status: rem.status,
           triggeredCount: rem.triggeredCount
         };
       });
@@ -662,7 +872,10 @@
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return;
 
+      const now = Date.now();
       let maxId = 0;
+      let needsSave = false;
+
       state.reminders = parsed
         .filter(function (item) {
           return item && typeof item.title === 'string' && Number(item.durationMs) > 0;
@@ -671,19 +884,40 @@
           const id = Number(item.id) || ++maxId;
           maxId = Math.max(maxId, id);
           const durationMs = Math.max(1000, Math.floor(Number(item.durationMs)));
+          const repeat = Boolean(item.repeat);
+          const title = item.title.trim() || 'Reminder';
+
+          const reconciled = reconcileTimerSnapshot(
+            {
+              status: item.status || 'stopped',
+              durationMs: durationMs,
+              remainingMs: item.remainingMs,
+              targetEndMs: item.targetEndMs,
+              repeat: repeat,
+              completedCount: item.triggeredCount
+            },
+            now
+          );
+
+          if (reconciled.newlyCompleted > 0) {
+            needsSave = true;
+            appendLogEntry('Reminder: ' + title + ' (while away)', new Date(now));
+          }
+
           return {
             id: id,
-            title: item.title.trim() || 'Reminder',
-            durationMs: durationMs,
-            remainingMs: durationMs,
-            targetEndMs: 0,
-            repeat: Boolean(item.repeat),
-            status: 'stopped',
-            triggeredCount: Math.max(0, Math.floor(Number(item.triggeredCount) || 0)),
+            title: title,
+            durationMs: reconciled.durationMs,
+            remainingMs: reconciled.remainingMs,
+            targetEndMs: reconciled.targetEndMs,
+            repeat: repeat,
+            status: reconciled.status,
+            triggeredCount: reconciled.completedCount,
             flashTimer: null
           };
         });
       state.nextReminderId = maxId + 1;
+      if (needsSave) saveReminders();
     } catch (_) {
       state.reminders = [];
     }
@@ -874,6 +1108,7 @@
     }
     rem.targetEndMs = Date.now() + rem.remainingMs;
     rem.status = 'running';
+    saveReminders();
     renderRemindersList();
     syncReminderTicker();
   }
@@ -885,6 +1120,8 @@
     if (!rem || rem.status !== 'running') return;
     rem.remainingMs = Math.max(0, rem.targetEndMs - Date.now());
     rem.status = 'paused';
+    rem.targetEndMs = 0;
+    saveReminders();
     renderRemindersList();
     syncReminderTicker();
   }
@@ -896,6 +1133,8 @@
     if (!rem) return;
     rem.status = 'stopped';
     rem.remainingMs = rem.durationMs;
+    rem.targetEndMs = 0;
+    saveReminders();
     renderRemindersList();
     syncReminderTicker();
   }
@@ -1127,6 +1366,7 @@
       state.durationMs = getSelectedDurationMs();
       state.remainingMs = state.durationMs;
       syncActivePreset(Math.floor(state.durationMs / 1000));
+      saveIntervalState();
       updateUI();
     });
   });
@@ -1196,30 +1436,46 @@
     triggerAlarmAndVoice(state.completedIntervals, new Date(), true);
   });
 
-  els.alarmToneSelect.addEventListener('change', updateAudioSummary);
+  els.alarmToneSelect.addEventListener('change', function () {
+    updateAudioSummary();
+    saveSettings();
+  });
+
+  els.voiceSelect.addEventListener('change', saveSettings);
 
   els.volumeRange.addEventListener('input', function () {
     els.volumeValue.textContent = els.volumeRange.value + '%';
     updateAudioSummary();
+    saveSettings();
   });
 
-  els.speakTimeToggle.addEventListener('change', updateAudioSummary);
+  els.speakTimeToggle.addEventListener('change', function () {
+    updateAudioSummary();
+    saveSettings();
+  });
 
   els.speechRate.addEventListener('input', function () {
     els.rateValue.textContent = Number(els.speechRate.value).toFixed(1) + 'x';
+    saveSettings();
   });
 
   els.clock24hToggle.addEventListener('change', function () {
     updateLiveClock();
     updateUI();
+    renderActivityLog();
     state.reminders.forEach(updateReminderCardTick);
+    saveSettings();
   });
 
   els.notifyToggle.addEventListener('change', function () {
-    if (!els.notifyToggle.checked) return;
+    if (!els.notifyToggle.checked) {
+      saveSettings();
+      return;
+    }
     if (!('Notification' in window)) {
       els.notifyToggle.checked = false;
       els.speechStatus.textContent = 'Browser notifications are unavailable here.';
+      saveSettings();
       return;
     }
     if (Notification.permission === 'default') {
@@ -1227,19 +1483,28 @@
         if (perm !== 'granted') {
           els.notifyToggle.checked = false;
         }
+        saveSettings();
       });
     } else if (Notification.permission === 'denied') {
       els.notifyToggle.checked = false;
       els.speechStatus.textContent = 'Notifications are blocked in browser settings.';
+      saveSettings();
+    } else {
+      saveSettings();
     }
   });
 
   els.clearLogBtn.addEventListener('click', function () {
-    els.intervalLog.innerHTML =
-      '<li class="log-empty">No alarms triggered yet. Start either timer to log events here.</li>';
-    state.logCount = 0;
-    updateLogCountPill();
+    state.logEntries = [];
+    saveActivityLog();
+    renderActivityLog();
   });
+
+  function unlockAudioOnFirstGesture() {
+    ensureAudioContext();
+    document.removeEventListener('pointerdown', unlockAudioOnFirstGesture);
+    document.removeEventListener('keydown', unlockAudioOnFirstGesture);
+  }
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') {
@@ -1262,13 +1527,19 @@
     els.speechStatus.textContent = 'Speech synthesis is not supported in this browser.';
   }
 
+  loadSettings();
   updateLiveClock();
   setInterval(updateLiveClock, 500);
-  applyCustomInputs();
+  loadActivityLog();
+  loadIntervalState();
   loadReminders();
   renderRemindersList();
   syncReminderTicker();
   loadSavedTab();
   updateAudioSummary();
   updateLogCountPill();
+  if (hasAnyRunningTimer()) {
+    document.addEventListener('pointerdown', unlockAudioOnFirstGesture, { passive: true });
+    document.addEventListener('keydown', unlockAudioOnFirstGesture, { passive: true });
+  }
 })();

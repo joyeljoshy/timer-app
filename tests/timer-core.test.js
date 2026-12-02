@@ -6,7 +6,8 @@ const {
   formatCountdown,
   formatSpokenTime,
   formatSpokenReminder,
-  advanceIntervalState
+  advanceIntervalState,
+  reconcileTimerSnapshot
 } = require('../timer-core.js');
 
 test('durationToMs converts hours, minutes, seconds and clamps negatives', () => {
@@ -73,4 +74,70 @@ test('formatSpokenReminder announces current time and "Time to <title>" cleanly'
 
   const emptyTitle = formatSpokenReminder(sampleDate, '   ', false);
   assert.equal(emptyTitle.spoken, 'The current time is 2:15 PM');
+});
+
+test('reconcileTimerSnapshot resumes running, paused, and expired timers across page reload', () => {
+  // Running repeating timer refreshed mid-countdown
+  assert.deepEqual(
+    reconcileTimerSnapshot(
+      { status: 'running', durationMs: 60000, targetEndMs: 100000, repeat: true, completedCount: 2 },
+      75000
+    ),
+    {
+      status: 'running',
+      durationMs: 60000,
+      remainingMs: 25000,
+      targetEndMs: 100000,
+      completedCount: 2,
+      newlyCompleted: 0
+    }
+  );
+
+  // Running repeating timer refreshed after crossing 2 intervals
+  assert.deepEqual(
+    reconcileTimerSnapshot(
+      { status: 'running', durationMs: 10000, targetEndMs: 50000, repeat: true, completedCount: 1 },
+      62000
+    ),
+    {
+      status: 'running',
+      durationMs: 10000,
+      remainingMs: 8000,
+      targetEndMs: 70000,
+      completedCount: 3,
+      newlyCompleted: 2
+    }
+  );
+
+  // Paused timer stays paused with exact remaining time
+  assert.deepEqual(
+    reconcileTimerSnapshot(
+      { status: 'paused', durationMs: 60000, remainingMs: 18400, repeat: true, completedCount: 4 },
+      999999
+    ),
+    {
+      status: 'paused',
+      durationMs: 60000,
+      remainingMs: 18400,
+      targetEndMs: 0,
+      completedCount: 4,
+      newlyCompleted: 0
+    }
+  );
+
+  // One-shot timer that expired while page was closed transitions to completed
+  assert.deepEqual(
+    reconcileTimerSnapshot(
+      { status: 'running', durationMs: 30000, targetEndMs: 50000, repeat: false, completedCount: 0 },
+      55000
+    ),
+    {
+      status: 'completed',
+      durationMs: 30000,
+      remainingMs: 0,
+      targetEndMs: 0,
+      completedCount: 1,
+      newlyCompleted: 1
+    }
+  );
 });

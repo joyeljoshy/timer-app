@@ -137,12 +137,102 @@
     };
   }
 
+  /**
+   * Reconcile a persisted timer snapshot against the current wall-clock timestamp `now`
+   * so timers resume seamlessly after a page refresh.
+   */
+  function reconcileTimerSnapshot(snapshot, now) {
+    const durationMs = Math.max(0, Math.floor(Number(snapshot && snapshot.durationMs) || 0));
+    const repeat = Boolean(snapshot && snapshot.repeat);
+    const savedStatus = snapshot && snapshot.status;
+    const savedCompleted = Math.max(0, Math.floor(Number(snapshot && snapshot.completedCount) || 0));
+
+    if (durationMs <= 0) {
+      return {
+        status: 'stopped',
+        durationMs: 0,
+        remainingMs: 0,
+        targetEndMs: 0,
+        completedCount: savedCompleted,
+        newlyCompleted: 0
+      };
+    }
+
+    if (savedStatus === 'paused') {
+      const savedRemaining = Math.max(0, Math.min(durationMs, Math.floor(Number(snapshot.remainingMs) || 0)));
+      return {
+        status: 'paused',
+        durationMs,
+        remainingMs: savedRemaining,
+        targetEndMs: 0,
+        completedCount: savedCompleted,
+        newlyCompleted: 0
+      };
+    }
+
+    if (savedStatus === 'completed' && !repeat) {
+      return {
+        status: 'completed',
+        durationMs,
+        remainingMs: 0,
+        targetEndMs: 0,
+        completedCount: savedCompleted,
+        newlyCompleted: 0
+      };
+    }
+
+    if (savedStatus === 'running') {
+      const targetEndMs = Number(snapshot.targetEndMs) || 0;
+      if (repeat) {
+        const res = advanceIntervalState(targetEndMs, durationMs, now);
+        return {
+          status: 'running',
+          durationMs,
+          remainingMs: res.remainingMs,
+          targetEndMs: res.nextTargetEndMs,
+          completedCount: savedCompleted + res.completedIntervals,
+          newlyCompleted: res.completedIntervals
+        };
+      }
+
+      if (now >= targetEndMs) {
+        return {
+          status: 'completed',
+          durationMs,
+          remainingMs: 0,
+          targetEndMs: 0,
+          completedCount: savedCompleted + 1,
+          newlyCompleted: 1
+        };
+      }
+
+      return {
+        status: 'running',
+        durationMs,
+        remainingMs: targetEndMs - now,
+        targetEndMs,
+        completedCount: savedCompleted,
+        newlyCompleted: 0
+      };
+    }
+
+    return {
+      status: 'stopped',
+      durationMs,
+      remainingMs: durationMs,
+      targetEndMs: 0,
+      completedCount: savedCompleted,
+      newlyCompleted: 0
+    };
+  }
+
   return {
     durationToMs,
     msToParts,
     formatCountdown,
     formatSpokenTime,
     formatSpokenReminder,
-    advanceIntervalState
+    advanceIntervalState,
+    reconcileTimerSnapshot
   };
 });
