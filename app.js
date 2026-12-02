@@ -12,9 +12,17 @@
   const RING_RADIUS = 112;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
   const REMINDERS_STORAGE_KEY = 'pulsechime_reminders_v1';
+  const ACTIVE_TAB_STORAGE_KEY = 'pulsechime_active_tab_v1';
   const TITLE_SPEECH_DELAY_MS = 1000;
 
   const els = {
+    tabButtons: Array.from(document.querySelectorAll('.mode-tab')),
+    tabPanels: {
+      interval: document.getElementById('panel-interval'),
+      reminders: document.getElementById('panel-reminders')
+    },
+    tabIntervalPill: document.getElementById('tab-interval-pill'),
+    tabRemindersPill: document.getElementById('tab-reminders-pill'),
     timerCard: document.getElementById('timer-card'),
     liveClock: document.getElementById('live-clock'),
     statusBadge: document.getElementById('status-badge'),
@@ -156,6 +164,17 @@
     els.pauseBtn.disabled = state.status !== 'running';
     els.stopBtn.disabled = state.status === 'stopped';
     setInputsLocked(state.status !== 'stopped');
+
+    if (state.status === 'running') {
+      els.tabIntervalPill.className = 'mode-tab-pill is-running';
+      els.tabIntervalPill.textContent = formatCountdown(displayMs, true);
+    } else if (state.status === 'paused') {
+      els.tabIntervalPill.className = 'mode-tab-pill is-paused';
+      els.tabIntervalPill.textContent = 'Paused';
+    } else {
+      els.tabIntervalPill.className = 'mode-tab-pill';
+      els.tabIntervalPill.textContent = 'Ready';
+    }
   }
 
   function updateLiveClock() {
@@ -596,8 +615,52 @@
     const runningCount = state.reminders.filter(function (rem) {
       return rem.status === 'running';
     }).length;
-    els.reminderCountBadge.textContent =
-      'Active: ' + runningCount + ' / ' + state.reminders.length;
+    const totalCount = state.reminders.length;
+    els.reminderCountBadge.textContent = 'Active: ' + runningCount + ' / ' + totalCount;
+
+    if (runningCount > 0) {
+      els.tabRemindersPill.className = 'mode-tab-pill is-running';
+      els.tabRemindersPill.textContent = runningCount + ' active';
+    } else {
+      els.tabRemindersPill.className = 'mode-tab-pill';
+      els.tabRemindersPill.textContent = totalCount + (totalCount === 1 ? ' timer' : ' timers');
+    }
+  }
+
+  function setActiveTab(tabName) {
+    const targetTab = tabName === 'reminders' ? 'reminders' : 'interval';
+
+    els.tabButtons.forEach(function (btn) {
+      const isSelected = btn.getAttribute('data-tab') === targetTab;
+      btn.classList.toggle('active', isSelected);
+      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.setAttribute('tabindex', isSelected ? '0' : '-1');
+    });
+
+    Object.keys(els.tabPanels).forEach(function (key) {
+      const panel = els.tabPanels[key];
+      if (!panel) return;
+      panel.hidden = key !== targetTab;
+    });
+
+    try {
+      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, targetTab);
+    } catch (_) {
+      // Ignore storage errors when unavailable.
+    }
+  }
+
+  function loadSavedTab() {
+    try {
+      const saved = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
+      if (saved === 'reminders' || saved === 'interval') {
+        setActiveTab(saved);
+        return;
+      }
+    } catch (_) {
+      // Ignore storage errors.
+    }
+    setActiveTab('interval');
   }
 
   function syncReminderTicker() {
@@ -947,6 +1010,21 @@
   }
 
   // Event bindings
+  els.tabButtons.forEach(function (btn, index) {
+    btn.addEventListener('click', function () {
+      setActiveTab(btn.getAttribute('data-tab'));
+    });
+
+    btn.addEventListener('keydown', function (event) {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      event.preventDefault();
+      const nextIndex = (index + (event.key === 'ArrowRight' ? 1 : -1) + els.tabButtons.length) % els.tabButtons.length;
+      const nextBtn = els.tabButtons[nextIndex];
+      setActiveTab(nextBtn.getAttribute('data-tab'));
+      nextBtn.focus();
+    });
+  });
+
   els.startBtn.addEventListener('click', startLoop);
   els.pauseBtn.addEventListener('click', pauseLoop);
   els.stopBtn.addEventListener('click', stopLoop);
@@ -1063,4 +1141,5 @@
   loadReminders();
   renderRemindersList();
   syncReminderTicker();
+  loadSavedTab();
 })();

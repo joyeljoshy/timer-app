@@ -31,81 +31,204 @@
       </div>
     </header>
 
+    <section class="mode-tabs" role="tablist" aria-label="Timer modes">
+      <button
+        id="tab-interval"
+        class="mode-tab active"
+        type="button"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panel-interval"
+        data-tab="interval"
+      >
+        <div class="mode-tab-top">
+          <span class="mode-tab-title">Interval Clock</span>
+          <span id="tab-interval-pill" class="mode-tab-pill">Ready</span>
+        </div>
+        <span class="mode-tab-desc">Continuous repeating loop alarm &amp; spoken current time</span>
+      </button>
+
+      <button
+        id="tab-reminders"
+        class="mode-tab"
+        type="button"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panel-reminders"
+        data-tab="reminders"
+        tabindex="-1"
+      >
+        <div class="mode-tab-top">
+          <span class="mode-tab-title">Reminder Timers</span>
+          <span id="tab-reminders-pill" class="mode-tab-pill">0 timers</span>
+        </div>
+        <span class="mode-tab-desc">Custom title &amp; duration (&ldquo;Time to &hellip;&rdquo;) spoken aloud</span>
+      </button>
+    </section>
+
     <section class="workspace-grid">
-      <!-- Primary Timer Panel -->
-      <article class="card timer-card" id="timer-card">
-        <div class="status-row">
-          <span id="status-badge" class="status-badge status-stopped">Ready</span>
-          <span id="interval-badge" class="interval-badge">Completed: 0</span>
-        </div>
-
-        <div class="ring-wrapper">
-          <svg class="progress-ring" viewBox="0 0 260 260" aria-hidden="true">
-            <circle class="ring-track" cx="130" cy="130" r="112"></circle>
-            <circle
-              id="progress-arc"
-              class="ring-progress"
-              cx="130"
-              cy="130"
-              r="112"
-            ></circle>
-          </svg>
-
-          <div class="ring-center">
-            <span class="ring-caption" id="ring-caption">Selected Interval</span>
-            <div id="countdown-display" class="countdown-display" role="timer" aria-live="off">
-              00:05:00
+      <div class="primary-column">
+        <!-- Tab 1: Repeating Interval Timer -->
+        <div id="panel-interval" class="tab-panel" role="tabpanel" aria-labelledby="tab-interval">
+          <article class="card timer-card" id="timer-card">
+            <div class="status-row">
+              <span id="status-badge" class="status-badge status-stopped">Ready</span>
+              <span id="interval-badge" class="interval-badge">Completed: 0</span>
             </div>
-            <span class="next-ring-time" id="next-ring-time">Next alarm: --</span>
-          </div>
+
+            <div class="ring-wrapper">
+              <svg class="progress-ring" viewBox="0 0 260 260" aria-hidden="true">
+                <circle class="ring-track" cx="130" cy="130" r="112"></circle>
+                <circle
+                  id="progress-arc"
+                  class="ring-progress"
+                  cx="130"
+                  cy="130"
+                  r="112"
+                ></circle>
+              </svg>
+
+              <div class="ring-center">
+                <span class="ring-caption" id="ring-caption">Selected Interval</span>
+                <div id="countdown-display" class="countdown-display" role="timer" aria-live="off">
+                  00:05:00
+                </div>
+                <span class="next-ring-time" id="next-ring-time">Next alarm: --</span>
+              </div>
+            </div>
+
+            <div class="controls-row">
+              <button id="start-btn" class="btn btn-primary" type="button">
+                Start Loop
+              </button>
+              <button id="pause-btn" class="btn btn-secondary" type="button" disabled>
+                Pause
+              </button>
+              <button id="stop-btn" class="btn btn-danger" type="button" disabled>
+                Stop
+              </button>
+            </div>
+
+            <div class="duration-section">
+              <div class="section-header">
+                <h2>Interval Duration</h2>
+                <span id="duration-summary" class="muted-text">Every 5 minutes</span>
+              </div>
+
+              <div class="presets-grid" role="group" aria-label="Preset durations">
+                <button type="button" class="preset-btn" data-seconds="10">10s</button>
+                <button type="button" class="preset-btn" data-seconds="60">1m</button>
+                <button type="button" class="preset-btn active" data-seconds="300">5m</button>
+                <button type="button" class="preset-btn" data-seconds="600">10m</button>
+                <button type="button" class="preset-btn" data-seconds="900">15m</button>
+                <button type="button" class="preset-btn" data-seconds="1800">30m</button>
+                <button type="button" class="preset-btn" data-seconds="3600">1h</button>
+              </div>
+
+              <div class="custom-inputs" aria-label="Custom duration">
+                <label class="time-field">
+                  <span>Hours</span>
+                  <input id="hours-input" type="number" min="0" max="99" value="0" inputmode="numeric" />
+                </label>
+                <span class="time-sep" aria-hidden="true">:</span>
+                <label class="time-field">
+                  <span>Minutes</span>
+                  <input id="minutes-input" type="number" min="0" max="59" value="5" inputmode="numeric" />
+                </label>
+                <span class="time-sep" aria-hidden="true">:</span>
+                <label class="time-field">
+                  <span>Seconds</span>
+                  <input id="seconds-input" type="number" min="0" max="59" value="0" inputmode="numeric" />
+                </label>
+              </div>
+            </div>
+          </article>
         </div>
 
-        <div class="controls-row">
-          <button id="start-btn" class="btn btn-primary" type="button">
-            Start Loop
-          </button>
-          <button id="pause-btn" class="btn btn-secondary" type="button" disabled>
-            Pause
-          </button>
-          <button id="stop-btn" class="btn btn-danger" type="button" disabled>
-            Stop
-          </button>
+        <!-- Tab 2: Custom Named Reminder Timers -->
+        <div id="panel-reminders" class="tab-panel" role="tabpanel" aria-labelledby="tab-reminders" hidden>
+          <article class="card reminders-card">
+            <div class="section-header">
+              <div>
+                <h2>Reminder Timers</h2>
+                <p class="subtitle">
+                  Sounds the alarm, speaks the current time, pauses 1s, then says &ldquo;Time to &hellip;&rdquo;
+                </p>
+              </div>
+              <span id="reminder-count-badge" class="interval-badge">Active: 0</span>
+            </div>
+
+            <form id="reminder-form" class="reminder-form" novalidate>
+              <div class="reminder-title-group">
+                <label for="reminder-title-input">Reminder Title</label>
+                <input
+                  id="reminder-title-input"
+                  type="text"
+                  maxlength="80"
+                  placeholder="e.g. Drink water, Stand up, Check oven"
+                  autocomplete="off"
+                  required
+                />
+                <div class="chip-row" aria-label="Quick reminder titles">
+                  <button type="button" class="chip-btn" data-title="Drink water">Drink water</button>
+                  <button type="button" class="chip-btn" data-title="Take a break">Take a break</button>
+                  <button type="button" class="chip-btn" data-title="Stand and stretch">Stand &amp; stretch</button>
+                  <button type="button" class="chip-btn" data-title="Check task">Check task</button>
+                </div>
+              </div>
+
+              <div class="reminder-duration-group">
+                <div class="section-header reminder-dur-header">
+                  <span>Duration</span>
+                  <div class="mini-presets" role="group" aria-label="Reminder preset durations">
+                    <button type="button" class="mini-preset-btn" data-seconds="10">10s</button>
+                    <button type="button" class="mini-preset-btn" data-seconds="60">1m</button>
+                    <button type="button" class="mini-preset-btn active" data-seconds="300">5m</button>
+                    <button type="button" class="mini-preset-btn" data-seconds="900">15m</button>
+                    <button type="button" class="mini-preset-btn" data-seconds="1800">30m</button>
+                    <button type="button" class="mini-preset-btn" data-seconds="3600">1h</button>
+                  </div>
+                </div>
+
+                <div class="custom-inputs reminder-inputs" aria-label="Reminder custom duration">
+                  <label class="time-field">
+                    <span>Hours</span>
+                    <input id="rem-hours-input" type="number" min="0" max="99" value="0" inputmode="numeric" />
+                  </label>
+                  <span class="time-sep" aria-hidden="true">:</span>
+                  <label class="time-field">
+                    <span>Minutes</span>
+                    <input id="rem-minutes-input" type="number" min="0" max="59" value="5" inputmode="numeric" />
+                  </label>
+                  <span class="time-sep" aria-hidden="true">:</span>
+                  <label class="time-field">
+                    <span>Seconds</span>
+                    <input id="rem-seconds-input" type="number" min="0" max="59" value="0" inputmode="numeric" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="reminder-submit-group">
+                <label class="toggle-item">
+                  <input id="reminder-repeat-toggle" type="checkbox" />
+                  <span>Repeat automatically</span>
+                </label>
+                <button id="add-reminder-btn" class="btn btn-primary" type="submit">
+                  Add &amp; Start
+                </button>
+              </div>
+            </form>
+
+            <p id="reminder-form-error" class="helper-note form-error" role="alert"></p>
+
+            <div id="reminders-list" class="reminders-list" aria-live="polite">
+              <div class="reminder-empty">
+                No reminder timers added yet. Create one above to hear &ldquo;The current time is &hellip; Time to &hellip;&rdquo; when it rings.
+              </div>
+            </div>
+          </article>
         </div>
-
-        <div class="duration-section">
-          <div class="section-header">
-            <h2>Interval Duration</h2>
-            <span id="duration-summary" class="muted-text">Every 5 minutes</span>
-          </div>
-
-          <div class="presets-grid" role="group" aria-label="Preset durations">
-            <button type="button" class="preset-btn" data-seconds="10">10s</button>
-            <button type="button" class="preset-btn" data-seconds="60">1m</button>
-            <button type="button" class="preset-btn active" data-seconds="300">5m</button>
-            <button type="button" class="preset-btn" data-seconds="600">10m</button>
-            <button type="button" class="preset-btn" data-seconds="900">15m</button>
-            <button type="button" class="preset-btn" data-seconds="1800">30m</button>
-            <button type="button" class="preset-btn" data-seconds="3600">1h</button>
-          </div>
-
-          <div class="custom-inputs" aria-label="Custom duration">
-            <label class="time-field">
-              <span>Hours</span>
-              <input id="hours-input" type="number" min="0" max="99" value="0" inputmode="numeric" />
-            </label>
-            <span class="time-sep" aria-hidden="true">:</span>
-            <label class="time-field">
-              <span>Minutes</span>
-              <input id="minutes-input" type="number" min="0" max="59" value="5" inputmode="numeric" />
-            </label>
-            <span class="time-sep" aria-hidden="true">:</span>
-            <label class="time-field">
-              <span>Seconds</span>
-              <input id="seconds-input" type="number" min="0" max="59" value="0" inputmode="numeric" />
-            </label>
-          </div>
-        </div>
-      </article>
+      </div>
 
       <!-- Audio, Voice & History Panel -->
       <aside class="side-column">
@@ -181,90 +304,6 @@
           </ul>
         </article>
       </aside>
-    </section>
-
-    <!-- Custom Named Reminder Timers -->
-    <section class="reminders-section" aria-label="Named reminder timers">
-      <article class="card reminders-card">
-        <div class="section-header">
-          <div>
-            <h2>Reminder Timers</h2>
-            <p class="subtitle">
-              Add timers with a custom title to sound the alarm and announce the current time &amp; &ldquo;Time to &hellip;&rdquo; aloud
-            </p>
-          </div>
-          <span id="reminder-count-badge" class="interval-badge">Active: 0</span>
-        </div>
-
-        <form id="reminder-form" class="reminder-form" novalidate>
-          <div class="reminder-title-group">
-            <label for="reminder-title-input">Reminder Title</label>
-            <input
-              id="reminder-title-input"
-              type="text"
-              maxlength="80"
-              placeholder="e.g. Drink water, Stand up, Check oven"
-              autocomplete="off"
-              required
-            />
-            <div class="chip-row" aria-label="Quick reminder titles">
-              <button type="button" class="chip-btn" data-title="Drink water">Drink water</button>
-              <button type="button" class="chip-btn" data-title="Take a break">Take a break</button>
-              <button type="button" class="chip-btn" data-title="Stand and stretch">Stand &amp; stretch</button>
-              <button type="button" class="chip-btn" data-title="Check task">Check task</button>
-            </div>
-          </div>
-
-          <div class="reminder-duration-group">
-            <div class="section-header reminder-dur-header">
-              <span>Duration</span>
-              <div class="mini-presets" role="group" aria-label="Reminder preset durations">
-                <button type="button" class="mini-preset-btn" data-seconds="10">10s</button>
-                <button type="button" class="mini-preset-btn" data-seconds="60">1m</button>
-                <button type="button" class="mini-preset-btn active" data-seconds="300">5m</button>
-                <button type="button" class="mini-preset-btn" data-seconds="900">15m</button>
-                <button type="button" class="mini-preset-btn" data-seconds="1800">30m</button>
-                <button type="button" class="mini-preset-btn" data-seconds="3600">1h</button>
-              </div>
-            </div>
-
-            <div class="custom-inputs reminder-inputs" aria-label="Reminder custom duration">
-              <label class="time-field">
-                <span>Hours</span>
-                <input id="rem-hours-input" type="number" min="0" max="99" value="0" inputmode="numeric" />
-              </label>
-              <span class="time-sep" aria-hidden="true">:</span>
-              <label class="time-field">
-                <span>Minutes</span>
-                <input id="rem-minutes-input" type="number" min="0" max="59" value="5" inputmode="numeric" />
-              </label>
-              <span class="time-sep" aria-hidden="true">:</span>
-              <label class="time-field">
-                <span>Seconds</span>
-                <input id="rem-seconds-input" type="number" min="0" max="59" value="0" inputmode="numeric" />
-              </label>
-            </div>
-          </div>
-
-          <div class="reminder-submit-group">
-            <label class="toggle-item">
-              <input id="reminder-repeat-toggle" type="checkbox" />
-              <span>Repeat automatically</span>
-            </label>
-            <button id="add-reminder-btn" class="btn btn-primary" type="submit">
-              Add &amp; Start
-            </button>
-          </div>
-        </form>
-
-        <p id="reminder-form-error" class="helper-note form-error" role="alert"></p>
-
-        <div id="reminders-list" class="reminders-list" aria-live="polite">
-          <div class="reminder-empty">
-            No reminder timers added yet. Create one above to hear &ldquo;The current time is &hellip; Time to &hellip;&rdquo; when it rings.
-          </div>
-        </div>
-      </article>
     </section>
   </main>
 </body>
