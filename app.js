@@ -1111,7 +1111,7 @@
 
   els.clearLogBtn.addEventListener('click', function () {
     els.intervalLog.innerHTML =
-      '<li class="log-empty">No intervals triggered yet. Press Start Loop to begin.</li>';
+      '<li class="log-empty">No alarms triggered yet. Start either timer to log events here.</li>';
   });
 
   document.addEventListener('visibilitychange', function () {

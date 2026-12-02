@@ -42,7 +42,14 @@
         data-tab="interval"
       >
         <div class="mode-tab-top">
-          <span class="mode-tab-title">Interval Clock</span>
+          <span class="mode-tab-heading">
+            <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-3-6.7" />
+              <polyline points="21 3 21 9 15 9" />
+              <polyline points="12 7 12 12 15 14" />
+            </svg>
+            <span class="mode-tab-title">Interval Clock</span>
+          </span>
           <span id="tab-interval-pill" class="mode-tab-pill">Ready</span>
         </div>
         <span class="mode-tab-desc">Continuous repeating loop alarm &amp; spoken current time</span>
@@ -59,7 +66,13 @@
         tabindex="-1"
       >
         <div class="mode-tab-top">
-          <span class="mode-tab-title">Reminder Timers</span>
+          <span class="mode-tab-heading">
+            <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span class="mode-tab-title">Reminder Timers</span>
+          </span>
           <span id="tab-reminders-pill" class="mode-tab-pill">0 timers</span>
         </div>
         <span class="mode-tab-desc">Custom title &amp; duration (&ldquo;Time to &hellip;&rdquo;) spoken aloud</span>
@@ -180,14 +193,16 @@
               <div class="reminder-duration-group">
                 <div class="section-header reminder-dur-header">
                   <span>Duration</span>
-                  <div class="mini-presets" role="group" aria-label="Reminder preset durations">
-                    <button type="button" class="mini-preset-btn" data-seconds="10">10s</button>
-                    <button type="button" class="mini-preset-btn" data-seconds="60">1m</button>
-                    <button type="button" class="mini-preset-btn active" data-seconds="300">5m</button>
-                    <button type="button" class="mini-preset-btn" data-seconds="900">15m</button>
-                    <button type="button" class="mini-preset-btn" data-seconds="1800">30m</button>
-                    <button type="button" class="mini-preset-btn" data-seconds="3600">1h</button>
-                  </div>
+                  <span class="muted-text">Quick pick or custom</span>
+                </div>
+
+                <div class="mini-presets" role="group" aria-label="Reminder preset durations">
+                  <button type="button" class="mini-preset-btn" data-seconds="10">10s</button>
+                  <button type="button" class="mini-preset-btn" data-seconds="60">1m</button>
+                  <button type="button" class="mini-preset-btn active" data-seconds="300">5m</button>
+                  <button type="button" class="mini-preset-btn" data-seconds="900">15m</button>
+                  <button type="button" class="mini-preset-btn" data-seconds="1800">30m</button>
+                  <button type="button" class="mini-preset-btn" data-seconds="3600">1h</button>
                 </div>
 
                 <div class="custom-inputs reminder-inputs" aria-label="Reminder custom duration">
@@ -251,24 +266,26 @@
           </div>
 
           <div class="setting-row">
-            <label for="volume-range">
-              Volume <span id="volume-value" class="muted-text">100%</span>
-            </label>
-            <input id="volume-range" type="range" min="10" max="100" step="5" value="100" />
-          </div>
-
-          <div class="setting-row">
             <label for="voice-select">Announcement Voice</label>
             <select id="voice-select">
               <option value="">System Default Voice</option>
             </select>
           </div>
 
-          <div class="setting-row">
-            <label for="speech-rate">
-              Speech Speed <span id="rate-value" class="muted-text">1.0x</span>
-            </label>
-            <input id="speech-rate" type="range" min="0.7" max="1.4" step="0.1" value="1.0" />
+          <div class="settings-split-row">
+            <div class="setting-row">
+              <label for="volume-range">
+                Volume <span id="volume-value" class="muted-text">100%</span>
+              </label>
+              <input id="volume-range" type="range" min="10" max="100" step="5" value="100" />
+            </div>
+
+            <div class="setting-row">
+              <label for="speech-rate">
+                Speed <span id="rate-value" class="muted-text">1.0x</span>
+              </label>
+              <input id="speech-rate" type="range" min="0.7" max="1.4" step="0.1" value="1.0" />
+            </div>
           </div>
 
           <div class="toggle-grid">
@@ -293,14 +310,14 @@
 
         <article class="card log-card">
           <div class="section-header">
-            <h2>Interval Log</h2>
+            <h2>Activity Log</h2>
             <button id="clear-log-btn" class="btn btn-ghost btn-sm" type="button">
               Clear
             </button>
           </div>
 
           <ul id="interval-log" class="interval-log" aria-live="polite">
-            <li class="log-empty">No intervals triggered yet. Press Start Loop to begin.</li>
+            <li class="log-empty">No alarms triggered yet. Start either timer to log events here.</li>
           </ul>
         </article>
       </aside>

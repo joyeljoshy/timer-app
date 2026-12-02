@@ -41,9 +41,16 @@ body {
 
 .app-shell {
   position: relative;
-  max-width: 1040px;
+  max-width: 1080px;
   margin: 0 auto;
-  padding: 28px 20px 44px;
+  padding: 24px 20px 40px;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .top-bar {
@@ -52,7 +59,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .brand {
@@ -110,15 +117,16 @@ body {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 14px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .mode-tab {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   text-align: left;
-  padding: 16px 18px;
+  padding: 15px 18px;
   border-radius: 18px;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -135,7 +143,7 @@ body {
 
 .mode-tab.active {
   border-color: var(--accent);
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(20, 28, 46, 0.92));
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(20, 28, 46, 0.94));
   box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18), var(--shadow);
 }
 
@@ -147,6 +155,25 @@ body {
   width: 100%;
 }
 
+.mode-tab-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.mode-icon {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color 0.2s ease;
+}
+
+.mode-tab.active .mode-icon {
+  color: var(--accent);
+}
+
 .mode-tab-title {
   font-size: 1.05rem;
   font-weight: 700;
@@ -155,6 +182,7 @@ body {
 
 .mode-tab-desc {
   font-size: 0.82rem;
+  line-height: 1.35;
   color: var(--text-muted);
 }
 
@@ -255,9 +283,9 @@ body {
 
 .ring-wrapper {
   position: relative;
-  width: 260px;
-  height: 260px;
-  margin: 6px auto 22px;
+  width: 244px;
+  height: 244px;
+  margin: 4px auto 20px;
 }
 
 .progress-ring {
@@ -476,7 +504,13 @@ body {
 .side-column {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
+}
+
+.settings-split-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .setting-row {
@@ -486,16 +520,22 @@ body {
   margin-bottom: 14px;
 }
 
+.settings-split-row .setting-row {
+  margin-bottom: 12px;
+}
+
 .setting-row label {
   display: flex;
   justify-content: space-between;
-  font-size: 0.86rem;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
   font-weight: 500;
 }
 
 .setting-row select {
   width: 100%;
-  padding: 9px 11px;
+  padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-input);
@@ -505,14 +545,17 @@ body {
 
 .setting-row input[type="range"] {
   width: 100%;
+  margin: 4px 0;
   accent-color: var(--accent);
 }
 
 .toggle-grid {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 10px;
-  margin-top: 6px;
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
 .toggle-item {
@@ -539,12 +582,25 @@ body {
 .interval-log {
   list-style: none;
   margin: 0;
-  padding: 0;
-  max-height: 220px;
+  padding: 0 2px 0 0;
+  max-height: 235px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+.interval-log::-webkit-scrollbar,
+.reminders-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.interval-log::-webkit-scrollbar-thumb,
+.reminders-list::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
 }
 
 .interval-log li {
@@ -646,20 +702,26 @@ body {
 }
 
 .mini-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
 }
 
 .mini-preset-btn {
   border: 1px solid var(--border);
   background: rgba(15, 23, 42, 0.85);
   color: var(--text-muted);
-  border-radius: 8px;
-  padding: 4px 8px;
-  font-size: 0.76rem;
+  border-radius: 9px;
+  padding: 7px 4px;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.mini-preset-btn:hover {
+  color: var(--text);
+  border-color: rgba(56, 189, 248, 0.5);
 }
 
 .mini-preset-btn.active {
@@ -679,6 +741,7 @@ body {
   gap: 12px;
   align-items: center;
   justify-content: space-between;
+  padding-top: 4px;
 }
 
 .form-error {
@@ -690,7 +753,12 @@ body {
   display: grid;
   grid-template-columns: 1fr;
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 12px;
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
 }
 
 .reminder-empty {
@@ -798,14 +866,14 @@ body {
 }
 
 .reminder-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
 .reminder-actions .btn {
-  flex: 1;
-  min-width: 68px;
+  width: 100%;
+  min-width: 0;
 }
 
 @media (max-width: 840px) {
@@ -822,12 +890,42 @@ body {
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 520px) {
+  .app-shell {
+    padding: 18px 14px 32px;
+  }
+
+  .card {
+    padding: 18px;
+  }
+
+  .ring-wrapper {
+    width: 220px;
+    height: 220px;
+  }
+
+  .countdown-display {
+    font-size: 2.2rem;
+  }
+
   .controls-row {
     grid-template-columns: 1fr;
   }
 
+  .settings-split-row {
+    grid-template-columns: 1fr;
+  }
+
+  .mini-presets {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .reminder-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .live-clock-card {
     align-items: flex-start;
+    width: 100%;
   }
 }
